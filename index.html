@@ -27,8 +27,8 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* One screen, edge to edge, flat and matte in both themes: nothing glows and nothing casts a shadow.
-   Light is dark ink on sage paper; dark is the same drawing in sage on near-black green. Olive blocks and one
-   orange accent in both. The game screen is only the court, the two scores and a pause button; everything
+   Light is dark ink on sage paper; dark is the same drawing in sage on near-black green. One soft lime accent
+   in both: the ball and the Play button. The game screen is only the court, the two scores and a pause button; everything
    else (the name, the modes, sound, light and dark) lives on a menu card that shows whenever no game is on. */
 :root { --page: #c4c6af; }
 [data-theme="dark"] { --page: #10291f; }
@@ -49,7 +49,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
    Nothing is in the flow but the court, so nothing can push it around. ---------- */
 .app {
   --bg: #10291f; --fg: #c9cbb5; --g3: #9aa088; --g4: #b3b79f;
-  --panel: #586050; --on-panel: #f4f5e8; --soft-panel: #dfe1cf; --accent: #dd6e4b; --on-accent: #f4f5e8;
+  --panel: #586050; --on-panel: #f4f5e8; --soft-panel: #dfe1cf; --accent: #ade57a; --on-accent: #10291f;
   position: relative; overflow: hidden;
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
   /* the small viewport height: the size with the browser's bars showing, which does not change when they slide away */
@@ -136,11 +136,14 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
 .go {
   margin-top: calc(var(--u) * 3.4); width: clamp(136px, calc(var(--u) * 27), 196px); height: clamp(40px, calc(var(--u) * 6.8), 48px);
-  border: 0; border-radius: clamp(10px, calc(var(--u) * 2), 13px); background: var(--fg); color: var(--bg);      /* an inverted block; orange is kept for the ball alone */
+  border: 0; border-radius: clamp(10px, calc(var(--u) * 2), 13px); background: var(--accent); color: var(--on-accent);      /* the same lime as the ball, with dark type */
   font-size: clamp(12px, calc(var(--u) * 2.1), 14px); font-weight: 700; text-transform: uppercase; letter-spacing: .2em; text-indent: .2em;
   transition: background .15s, transform .1s;
 }
-.go:hover { background: color-mix(in srgb, var(--fg) 86%, var(--bg)); }
+.go:hover { background: color-mix(in srgb, var(--accent) 80%, #fff); }
+/* on the pale paper the lime needs a dark edge to stand out */
+[data-theme="light"] .go { box-shadow: inset 0 0 0 1.5px var(--fg); }
+[data-theme="light"] .word .dot { box-shadow: 0 0 0 1px var(--fg); }
 .go:active { transform: scale(.98); }
 .links { margin-top: calc(var(--u) * .8); display: flex; gap: 2px; }
 .link {
@@ -295,7 +298,7 @@ const wrap = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Mat
 
 const root = document.documentElement;
 let light = root.getAttribute('data-theme') === 'light';     // the two themes differ only in which colour is paper and which is ink
-const PAPER = [196, 198, 175], INK = [16, 41, 31], SAGE = [201, 203, 181], ACCENT = 'rgb(221,110,75)';   // the ball is the one orange thing
+const PAPER = [196, 198, 175], INK = [16, 41, 31], SAGE = [201, 203, 181], ACCENT = 'rgb(173,229,122)';   // the ball's green: a lime, held to the same strength as the rest of the palette
 // The court is drawn in shades between the screen's colour and the line colour: shade(0) is the screen, shade(1) a full-strength line.
 let BLACK, WHITE, MID, DIM;
 function shade(t) {
@@ -317,7 +320,7 @@ const pads = [
   { base: HALF,  a: 0, va: 0, vel: 0, hitT: -9, dir: -1, target: null },   // bottom half, solid
   { base: -HALF, a: 0, va: 0, vel: 0, hitT: -9, dir: 1, target: null }     // top half, hollow
 ];
-const ball = { x: 0, y: 0, vx: 0, vy: 0, speed: 0, spin: 0, rot: 0, w: 0, out: false, outSide: 0, trail: [] };
+const ball = { x: 0, y: 0, vx: 0, vy: 0, speed: 0, spin: 0, rot: 0, w: 0, out: false, outSide: 0, trail: [], sqT: -9, sqA: 0 };   // sqT, sqA: when and which way it was last squashed
 const cpu = { aim: 0, err: 0, wait: 0, serveAt: 0 };
 const fx = [];
 const keys = {};
@@ -745,7 +748,7 @@ function stepBall(h) {
   fly(b, h);
   const r = Math.hypot(b.x, b.y);
   if (b.out) { if (r > 1.22) { if (solo) endRun(); else point(1 - b.outSide); } return; }
-  if (orbSolid() && hitOrb(b)) { orb.hitT = clock; beep(260, 0.06); if (Math.abs(b.w) > 3) beep(1040, 0.03); return; }
+  if (orbSolid() && hitOrb(b)) { orb.hitT = clock; b.sqT = clock; b.sqA = Math.atan2(b.y, b.x); beep(260, 0.06); if (Math.abs(b.w) > 3) beep(1040, 0.03); return; }
   if (b.x * b.vx + b.y * b.vy <= 0) return;
 
   const phi = Math.atan2(b.y, b.x), nx = Math.cos(phi), ny = Math.sin(phi);
@@ -756,6 +759,7 @@ function stepBall(h) {
   const corner = -Math.sin(4 * tilt);
   const mark = () => {
     b.trail.push([b.x, b.y]); fx.push({ kind: 'hit', ang: phi, t: clock });
+    b.sqT = clock; b.sqA = phi;                // it squashes against whatever it struck
     if (Math.abs(corner) > 0.5) beep(1040, 0.03);
   };
   if (solid(phi)) { bounceOff(b, phi, corner, rc); mark(); beep(260, 0.06); return; }
@@ -978,8 +982,16 @@ function draw(dt) {
   // ball: a square shown at the angle it has actually turned to
   if (serving || game.state === 'play' || (game.state === 'paused' && game.prev === 'play')) {
     ctx.fillStyle = ACCENT;
-    ctx.save(); ctx.translate(ball.x * R, ball.y * R); ctx.rotate(serving ? padAng(game.server) : ball.rot);
-    roundBox(-BALL * R, -BALL * R, BALL * R * 2, BALL * R * 2, BALL_R * R); ctx.restore();
+    ctx.save(); ctx.translate(ball.x * R, ball.y * R);
+    const k = clock - ball.sqT;                // a little squish: flattened along the blow, fatter across it, then a quick wobble back
+    if (!serving && k >= 0 && k < 0.4) {
+      const amp = 0.26 * Math.exp(-k * 13) * Math.cos(k * 40);
+      ctx.rotate(ball.sqA); ctx.scale(1 - amp, 1 + amp * 0.8); ctx.rotate(-ball.sqA);
+    }
+    ctx.rotate(serving ? padAng(game.server) : ball.rot);
+    roundBox(-BALL * R, -BALL * R, BALL * R * 2, BALL * R * 2, BALL_R * R);
+    if (light && ctx.roundRect) { ctx.strokeStyle = WHITE; ctx.lineWidth = Math.max(1, R * 0.006); ctx.stroke(); }   // a dark edge on the pale paper
+    ctx.restore();
   }
 
   if (!appEl.hasAttribute('data-live')) {      // a menu is up: the inside of the ring is cleared for it
