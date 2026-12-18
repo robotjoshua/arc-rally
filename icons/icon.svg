@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <title>ARC.RALLY</title>
   <!-- Court centre 256,256. Ring centre-line radius 174. Fills only, flat colour. -->
-  <rect width="512" height="512" fill="#1d2118"/>
+  <rect width="512" height="512" fill="#10291f"/>
 
   <!-- the ring: 14 wide, quiet olive -->
   <path fill="#586050" fill-rule="evenodd" d="M256 75a181 181 0 1 1 0 362a181 181 0 1 1 0-362ZM256 89a167 167 0 1 0 0 334a167 167 0 1 0 0-334Z"/>
@@ -12,9 +12,9 @@
 
   <!-- two posts on the ring, right and left: sage outline 12 wide, dark inside -->
   <rect x="406" y="224" width="48" height="64" rx="14" fill="#c9cbb5"/>
-  <rect x="418" y="236" width="24" height="40" rx="5" fill="#1d2118"/>
+  <rect x="418" y="236" width="24" height="40" rx="5" fill="#10291f"/>
   <rect x="58" y="224" width="48" height="64" rx="14" fill="#c9cbb5"/>
-  <rect x="70" y="236" width="24" height="40" rx="5" fill="#1d2118"/>
+  <rect x="70" y="236" width="24" height="40" rx="5" fill="#10291f"/>
 
   <!-- the ball: 114 square, turned 20 degrees, heading for the upper arc -->
   <rect x="227" y="175" width="114" height="114" rx="27" fill="#dd6e4b" transform="rotate(20 284 232)"/>

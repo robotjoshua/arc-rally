@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ARC.RALLY">
-<meta name="theme-color" content="#1d2118">
+<meta name="theme-color" content="#10291f">
 <title>ARC.RALLY</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
@@ -31,7 +31,7 @@
    orange accent in both. The game screen is only the court, the two scores and a pause button; everything
    else (the name, the modes, sound, light and dark) lives on a menu card that shows whenever no game is on. */
 :root { --page: #c4c6af; }
-[data-theme="dark"] { --page: #1d2118; }
+[data-theme="dark"] { --page: #10291f; }
 
 * { box-sizing: border-box; }
 html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
@@ -48,7 +48,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 /* ---------- phone: the court sits in the exact middle of the screen, and the scores are laid over the top edge.
    Nothing is in the flow but the court, so nothing can push it around. ---------- */
 .app {
-  --bg: #1d2118; --fg: #c9cbb5; --g3: #9aa088; --g4: #b3b79f;
+  --bg: #10291f; --fg: #c9cbb5; --g3: #9aa088; --g4: #b3b79f;
   --panel: #586050; --on-panel: #f4f5e8; --soft-panel: #dfe1cf; --accent: #dd6e4b; --on-accent: #f4f5e8;
   position: relative; overflow: hidden;
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
@@ -60,7 +60,8 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
   touch-action: none;                          /* it is an app: no page zoom, no pull to refresh, and a finger anywhere can steer */
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-[data-theme="light"] .app { --bg: #c4c6af; --fg: #1d2118; --g3: #474d3e; --g4: #363b2e; }
+.app * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+[data-theme="light"] .app { --bg: #c4c6af; --fg: #10291f; --g3: #474d3e; --g4: #363b2e; }
 
 /* score: each side's name and number; the marks on the rim do the counting */
 .score { grid-area: 1 / 1; align-self: start; position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; padding: calc(8px + env(safe-area-inset-top, 0px)) 18px 0; pointer-events: none; }
@@ -135,11 +136,11 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
 .go {
   margin-top: calc(var(--u) * 3.4); width: clamp(136px, calc(var(--u) * 27), 196px); height: clamp(40px, calc(var(--u) * 6.8), 48px);
-  border: 0; border-radius: clamp(10px, calc(var(--u) * 2), 13px); background: var(--accent); color: var(--on-accent);
+  border: 0; border-radius: clamp(10px, calc(var(--u) * 2), 13px); background: var(--fg); color: var(--bg);      /* an inverted block; orange is kept for the ball alone */
   font-size: clamp(12px, calc(var(--u) * 2.1), 14px); font-weight: 700; text-transform: uppercase; letter-spacing: .2em; text-indent: .2em;
   transition: background .15s, transform .1s;
 }
-.go:hover { background: #e78363; }
+.go:hover { background: color-mix(in srgb, var(--fg) 86%, var(--bg)); }
 .go:active { transform: scale(.98); }
 .links { margin-top: calc(var(--u) * .8); display: flex; gap: 2px; }
 .link {
@@ -294,7 +295,7 @@ const wrap = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Mat
 
 const root = document.documentElement;
 let light = root.getAttribute('data-theme') === 'light';     // the two themes differ only in which colour is paper and which is ink
-const PAPER = [196, 198, 175], INK = [29, 33, 24], SAGE = [201, 203, 181], ACCENT = 'rgb(221,110,75)';   // the ball is the one orange thing
+const PAPER = [196, 198, 175], INK = [16, 41, 31], SAGE = [201, 203, 181], ACCENT = 'rgb(221,110,75)';   // the ball is the one orange thing
 // The court is drawn in shades between the screen's colour and the line colour: shade(0) is the screen, shade(1) a full-strength line.
 let BLACK, WHITE, MID, DIM;
 function shade(t) {
@@ -444,7 +445,7 @@ function toggleTheme() {
 function paintChrome() {                        // the sound button shows what is set; the phone's status bar takes the screen's colour
   $('sound').setAttribute('aria-pressed', String(soundOn));
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = light ? '#c4c6af' : '#1d2118';
+  if (m) m.content = light ? '#c4c6af' : '#10291f';
 }
 const shown = {};
 // The score digits, drawn as single rounded strokes on a 56 by 84 grid.
@@ -1053,6 +1054,11 @@ appEl.addEventListener('pointerup', e => {
   else if (finger.serve && game.state === 'serve' && !game.auto) primary();
 });
 appEl.addEventListener('pointercancel', () => { finger.id = null; });
+// A held finger must only steer. Phones otherwise answer a long press with a magnifier lens, a text selection or a menu,
+// and a pinch or a double tap with a zoom; none of that belongs in a game. Buttons keep their normal tap.
+document.addEventListener('touchstart', e => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
+['contextmenu', 'selectstart', 'dragstart', 'gesturestart', 'gesturechange', 'dblclick'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
 // while a game is on, a finger anywhere outside the court steers too (on a phone, the cleared space underneath it)
 const steer = e => { if (appEl.hasAttribute('data-live') && e.target !== view && !e.target.closest('button')) pointer(e); };
 appEl.addEventListener('pointermove', steer);
