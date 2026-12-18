@@ -1,21 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <title>ARC.RALLY</title>
-  <!-- Court centre 256,256. Ring centre-line radius 174. Fills only, flat colour. -->
   <rect width="512" height="512" fill="#10291f"/>
-
-  <!-- the ring: 14 wide, quiet olive -->
-  <path fill="#586050" fill-rule="evenodd" d="M256 75a181 181 0 1 1 0 362a181 181 0 1 1 0-362ZM256 89a167 167 0 1 0 0 334a167 167 0 1 0 0-334Z"/>
-
-  <!-- two arcs: 62 wide, 84 degrees each, round ends; turned 8 degrees off the vertical, mid-rally -->
-  <path fill="#c9cbb5" d="M370.6 426A205 205 0 0 1 99 387.8A31 31 0 0 1 146.5 347.9A143 143 0 0 0 336 374.6A31 31 0 0 1 370.6 426Z"/>
-  <path fill="#c9cbb5" d="M141.4 86A205 205 0 0 1 413 124.2A31 31 0 0 1 365.5 164.1A143 143 0 0 0 176 137.4A31 31 0 0 1 141.4 86Z"/>
-
-  <!-- two posts on the ring, right and left: sage outline 12 wide, dark inside -->
-  <rect x="406" y="224" width="48" height="64" rx="14" fill="#c9cbb5"/>
-  <rect x="418" y="236" width="24" height="40" rx="5" fill="#10291f"/>
-  <rect x="58" y="224" width="48" height="64" rx="14" fill="#c9cbb5"/>
-  <rect x="70" y="236" width="24" height="40" rx="5" fill="#10291f"/>
-
-  <!-- the ball: 114 square, turned 20 degrees, heading for the upper arc -->
-  <rect x="227" y="175" width="114" height="114" rx="27" fill="#dd6e4b" transform="rotate(20 284 232)"/>
+  <g transform="translate(256 256)">
+    <path d="M-147.2 0H147.2" stroke="#768272" stroke-width="4.5" stroke-dasharray="15.3 15.3" stroke-dashoffset="7.6" fill="none"/>
+    <circle r="176" fill="none" stroke="#46584b" stroke-width="6"/>
+    <circle cx="68.6" cy="185.7" r="5.6" fill="#c9cbb5"/>
+    <circle cx="46.3" cy="192.5" r="5.6" fill="#c9cbb5"/>
+    <circle cx="23.3" cy="196.6" r="5.6" fill="#c9cbb5"/>
+    <circle cx="0" cy="198" r="5.6" fill="#c9cbb5"/>
+    <circle cx="-23.3" cy="196.6" r="5.6" fill="#46584b"/>
+    <circle cx="-46.3" cy="192.5" r="5.6" fill="#46584b"/>
+    <circle cx="-68.6" cy="185.7" r="5.6" fill="#46584b"/>
+    <circle cx="-68.6" cy="-185.7" r="5.6" fill="#c9cbb5"/>
+    <circle cx="-46.3" cy="-192.5" r="5.6" fill="#c9cbb5"/>
+    <circle cx="-23.3" cy="-196.6" r="5.6" fill="#46584b"/>
+    <circle cx="0" cy="-198" r="5.6" fill="#46584b"/>
+    <circle cx="23.3" cy="-196.6" r="5.6" fill="#46584b"/>
+    <circle cx="46.3" cy="-192.5" r="5.6" fill="#46584b"/>
+    <circle cx="68.6" cy="-185.7" r="5.6" fill="#46584b"/>
+    <rect x="160" y="-23" width="32" height="46" rx="9" fill="#10291f" stroke="#c9cbb5" stroke-width="7.5"/>
+    <rect x="-192" y="-23" width="32" height="46" rx="9" fill="#10291f" stroke="#c9cbb5" stroke-width="7.5"/>
+    <path fill="#c9cbb5" d="M-32.6 186.7A189.5 189.5 0 0 1 -116.9 149.2Q-124.8 142.6 -118 134.9L-113.8 130Q-107 122.3 -99.1 128.8A162.5 162.5 0 0 0 -29.4 159.8Q-19.3 161.4 -20.5 171.5L-21.3 178Q-22.5 188.2 -32.6 186.7Z"/>
+    <path fill="#c9cbb5" d="M6.3 -189.4A189.5 189.5 0 0 1 95 -164Q103.7 -158.6 98.1 -150L94.6 -144.6Q89 -136 80.2 -141.3A162.5 162.5 0 0 0 6.9 -162.4Q-3.4 -162.5 -3.6 -172.7L-3.7 -179.2Q-3.9 -189.5 6.3 -189.4Z"/>
+    <path fill="#10291f" d="M6.7 -182.4A182.5 182.5 0 0 1 90.9 -158.2Q93.7 -156.6 92.1 -153.8L88.7 -148.2Q87.1 -145.4 84.3 -147.1A169.5 169.5 0 0 0 6.5 -169.4Q3.2 -169.5 3.3 -172.7L3.4 -179.2Q3.5 -182.5 6.7 -182.4Z"/>
+    <rect x="-24" y="-24" width="48" height="48" rx="11.5" fill="#dd6e4b" transform="translate(-35.2 52.8) rotate(18)"/>
+  </g>
 </svg>
