@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ARC.RALLY">
+<meta name="theme-color" content="#1d2118">
+<title>ARC.RALLY</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script>
+(function () {
+  var t;
+  // dark is the default; light is opt-in via the toggle
+  try { t = localStorage.getItem('arcrally-theme-2'); } catch (e) {}
+  if (t !== 'light' && t !== 'dark') t = 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* One screen, edge to edge, flat and matte in both themes: nothing glows and nothing casts a shadow.
+   Light is dark ink on sage paper; dark is the same drawing in sage on near-black green. Olive blocks and one
+   orange accent in both. The game screen is only the court, the two scores and a pause button; everything
+   else (the name, the modes, sound, light and dark) lives on a menu card that shows whenever no game is on. */
+:root { --page: #c4c6af; }
+[data-theme="dark"] { --page: #1d2118; }
+
+* { box-sizing: border-box; }
+html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+html, body { margin: 0; background: var(--page); overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body {
+  font-family: 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;      /* a technical data face for every label and readout */
+  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* ---------- phone: the scores run along the top of the screen, and the court floats in the middle of what is left ---------- */
+.app {
+  --bg: #1d2118; --fg: #c9cbb5; --g3: #9aa088; --g4: #b3b79f;
+  --panel: #586050; --on-panel: #f4f5e8; --soft-panel: #dfe1cf; --accent: #dd6e4b; --on-accent: #f4f5e8;
+  position: relative; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "score" "." "stage" ".";
+  grid-template-rows: auto 1fr auto 1fr;
+  height: 100dvh; max-width: 520px; margin: 0 auto;
+  background: var(--bg); color: var(--fg);
+  /* keep clear of the notch and the home bar, whichever way the phone is held */
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+[data-theme="light"] .app { --bg: #c4c6af; --fg: #1d2118; --g3: #474d3e; --g4: #363b2e; }
+.app[data-live] { touch-action: none; }      /* while a game is on, a finger anywhere steers */
+
+/* score: each side's name and number; the marks on the rim do the counting */
+.score { grid-area: score; position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 22px 0; }
+.side { display: flex; flex-direction: column; gap: 3px; }
+.side:last-child { align-items: flex-end; text-align: right; }
+.name { font-size: 11px; font-weight: 500; color: var(--g4); text-transform: uppercase; letter-spacing: .14em; }
+.side output { display: flex; align-items: center; gap: .09em; height: .95em; font-size: 40px; font-weight: 600; line-height: .95; transform-origin: 50% 60%; }
+.side:last-child output { justify-content: flex-end; }
+/* the numbers are drawn, not set in type: rounded strokes, like the arcs and the ball, and every digit the same width */
+.num { height: .72em; width: auto; flex: none; fill: none; stroke: currentColor; stroke-width: 15; stroke-linecap: round; stroke-linejoin: round; }
+.side::after {
+  content: ""; display: block; width: 66px; height: 11px; margin-top: 9px;
+  background: repeating-linear-gradient(90deg, var(--fg) 0 1px, transparent 1px 5px);
+}
+
+.stage {
+  grid-area: stage; align-self: center; justify-self: center; aspect-ratio: 1 / 1; min-width: 0; display: grid; place-items: center; overflow: hidden;
+  width: min(100%, calc(100dvh - 150px));     /* on a short phone the court gives way, so nothing runs off the screen */
+}
+.tube { position: relative; line-height: 0; }
+.tube canvas { display: block; touch-action: none; cursor: crosshair; background: var(--bg); }
+.nogl .tube canvas { mix-blend-mode: screen; }                                             /* no shader: lay the picture over the page colour */
+.nogl[data-theme="light"] .tube canvas { filter: invert(1); mix-blend-mode: multiply; }
+
+/* ---------- corner: the only thing outside the court. Sound and theme while a menu is up; pause while a game is on ---------- */
+.corner { position: absolute; z-index: 3; top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); display: flex; gap: 2px; }
+.icon {
+  width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
+  background: transparent; border: 0; border-radius: 14px; color: var(--g4); transition: color .15s, background .15s;
+}
+.icon:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 9%, transparent); }
+.icon svg { width: 20px; height: 20px; }
+#pause, .app[data-live] #sound, .app[data-live] #theme { display: none; }
+.app[data-live] #pause { display: grid; }
+#sound .mute { display: none; }
+#sound[aria-pressed="false"] .wave { display: none; }
+#sound[aria-pressed="false"] .mute { display: inline; }
+
+/* ---------- menus: the title screen, the pause screen and the result are set inside the ring itself, with the
+   arcs and posts around them. Everything is sized from the court: --u is a hundredth of its width. ---------- */
+.menu {
+  --u: calc(var(--court, 520px) / 100);
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; line-height: 1.2;
+}
+.menu button { pointer-events: auto; }
+.screen { display: none; justify-items: center; text-align: center; animation: rise .28s cubic-bezier(.2, .8, .2, 1) both; }
+.app[data-screen="title"] .screen[data-for="title"],
+.app[data-screen="pause"] .screen[data-for="pause"],
+.app[data-screen="over"] .screen[data-for="over"] { display: grid; }
+@keyframes rise { from { opacity: 0; transform: translateY(calc(var(--u) * 1.4)); } }
+@media (prefers-reduced-motion: reduce) { .screen { animation: none; } }
+
+.cap { margin: 0; font-size: clamp(10px, calc(var(--u) * 1.7), 11px); font-weight: 500; text-transform: uppercase; letter-spacing: .22em; text-indent: .22em; color: var(--g4); }
+/* the name is drawn in the same rounded strokes as the score, with the ball for its full stop. It is kept small: a label, not a banner */
+.word { margin: calc(var(--u) * 2.2) 0 0; display: flex; align-items: flex-end; gap: clamp(2px, calc(var(--u) * .62), 5px); height: clamp(18px, calc(var(--u) * 5), 34px); color: var(--fg); }
+.word svg { height: 100%; width: auto; flex: none; fill: none; stroke: currentColor; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+.word .dot { flex: none; height: 27%; aspect-ratio: 1; margin: 0 1px 2%; background: var(--accent); border-radius: 30%; transform: rotate(14deg); }
+.rule { width: clamp(72px, calc(var(--u) * 20), 150px); height: clamp(4px, calc(var(--u) * 1.1), 7px); margin-top: calc(var(--u) * 2.6); background: repeating-linear-gradient(90deg, var(--fg) 0 1px, transparent 1px 4px); opacity: .7; }
+
+.pager { margin-top: calc(var(--u) * 2.4); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; width: clamp(190px, calc(var(--u) * 44), 320px); }
+.arrow {
+  width: 40px; height: 40px; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: transparent; color: var(--g4); transition: color .15s, background .15s;
+}
+.arrow:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 9%, transparent); }
+.arrow svg { width: 14px; height: 14px; }
+.pick { font-size: clamp(13px, calc(var(--u) * 2.9), 19px); font-weight: 600; text-transform: uppercase; letter-spacing: .12em; text-indent: .12em; color: var(--fg); white-space: nowrap; }
+.note { margin: 0; font-size: clamp(10px, calc(var(--u) * 1.75), 12px); font-weight: 400; text-transform: uppercase; letter-spacing: .1em; color: var(--g4); white-space: nowrap; }
+/* five short bars, one per mode */
+.dots { margin-top: calc(var(--u) * 2); display: flex; gap: 4px; }
+.dots i { width: clamp(10px, calc(var(--u) * 2.2), 16px); height: 2px; background: var(--g3); opacity: .55; transition: opacity .2s, background .2s; }
+.dots i.on { background: var(--fg); opacity: 1; }
+
+.go {
+  margin-top: calc(var(--u) * 3.4); width: clamp(136px, calc(var(--u) * 27), 196px); height: clamp(40px, calc(var(--u) * 6.8), 48px);
+  border: 0; border-radius: clamp(10px, calc(var(--u) * 2), 13px); background: var(--accent); color: var(--on-accent);
+  font-size: clamp(12px, calc(var(--u) * 2.1), 14px); font-weight: 700; text-transform: uppercase; letter-spacing: .2em; text-indent: .2em;
+  transition: background .15s, transform .1s;
+}
+.go:hover { background: #e78363; }
+.go:active { transform: scale(.98); }
+.links { margin-top: calc(var(--u) * .8); display: flex; gap: 2px; }
+.link {
+  height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent;
+  font-size: clamp(10px, calc(var(--u) * 1.75), 12px); font-weight: 500; text-transform: uppercase; letter-spacing: .14em; color: var(--g4); transition: color .15s, background .15s;
+}
+.link:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 9%, transparent); }
+.big { margin: calc(var(--u) * 1.8) 0 0; font-size: clamp(17px, calc(var(--u) * 3.8), 26px); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; text-indent: .1em; line-height: 1.1; color: var(--fg); white-space: nowrap; }
+.sub { margin: calc(var(--u) * 1.2) 0 0; font-size: clamp(11px, calc(var(--u) * 2), 14px); font-weight: 500; text-transform: uppercase; letter-spacing: .12em; color: var(--g4); }
+
+/* one quiet line along the bottom says which keys or buttons work on this screen */
+.foot {
+  position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); margin: 0; pointer-events: none;
+  text-align: center; font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: .16em; color: var(--g3);
+}
+.app[data-live] .foot { visibility: hidden; }
+.app[data-screen="title"] .score { visibility: hidden; }      /* nothing to score yet */
+
+/* upright phone: the scores have the top corners, so pause (and sound and theme, on the pause and result screens) sit between them */
+@media (max-width: 899.98px) and (orientation: portrait), (max-width: 559.98px) {
+  .app:not([data-screen="title"]) .corner { right: auto; left: 50%; transform: translateX(-50%); top: calc(14px + env(safe-area-inset-top, 0px)); }
+}
+
+/* ---------- desktop, and a phone held sideways (how it sits in a controller): the court fills the window and
+   the scores sit either side of it ---------- */
+@media (min-width: 900px), (orientation: landscape) and (min-width: 560px) {
+  .app { max-width: none; margin: 0; grid-template-areas: "stage"; grid-template-rows: minmax(0, 1fr); }
+  .stage { grid-area: 1 / 1 / -1 / -1; align-self: stretch; justify-self: stretch; width: auto; aspect-ratio: auto; height: 100%; min-height: 0; padding: 0 clamp(110px, 15vw, 200px); }   /* side room for the two scores */
+  /* the scores hug the court: one column each side of a middle column as wide as the court, whatever the window's shape.
+     --court and --num are set by the script whenever the court is resized. */
+  .score {
+    grid-area: 1 / 1 / -1 / -1; align-self: center; padding: 0; pointer-events: none;
+    display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--court, 520px) * .98) minmax(0, 1fr); align-items: center;
+  }
+  .side { gap: 2px; }
+  .side:first-child { grid-column: 1; justify-self: end; align-items: flex-end; text-align: right; }      /* both read towards the court */
+  .side:last-child { grid-column: 3; justify-self: start; align-items: flex-start; text-align: left; }
+  .side:first-child output { justify-content: flex-end; }
+  .side:last-child output { justify-content: flex-start; }
+  .name { font-size: 14px; }
+  .side output { font-size: var(--num, 80px); }
+  .corner { top: 18px; right: 22px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {      /* sideways phone: no room under the court for the bottom line */
+  .name { font-size: 12px; }
+  .corner { top: calc(6px + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px)); }
+  .foot { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app" data-screen="title">
+  <section class="score" aria-label="Score">
+    <div class="side"><span class="name" id="tag1">P1</span><output id="s1">0</output></div>
+    <div class="side"><span class="name" id="tag2">CPU</span><output id="s2">0</output></div>
+  </section>
+
+  <main class="stage"><div class="tube">
+    <canvas id="c" aria-label="Circular court"></canvas>
+    <div class="menu">
+      <section class="screen" data-for="title" aria-label="Title">
+        <p class="cap">Circular paddle game</p>
+        <h1 class="word" aria-label="ARC.RALLY"><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 84V18A18 18 0 0 1 18 0H38A18 18 0 0 1 56 18V84M0 52H56"/></svg><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 84V0H38A18 18 0 0 1 56 18V28A18 18 0 0 1 38 46H0M34 46L56 84"/></svg><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M56 20V18A18 18 0 0 0 38 0H18A18 18 0 0 0 0 18V66A18 18 0 0 0 18 84H38A18 18 0 0 0 56 66V64"/></svg><i class="dot"></i><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 84V0H38A18 18 0 0 1 56 18V28A18 18 0 0 1 38 46H0M34 46L56 84"/></svg><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 84V18A18 18 0 0 1 18 0H38A18 18 0 0 1 56 18V84M0 52H56"/></svg><svg viewBox="-7.5 -7.5 63 99" aria-hidden="true"><path d="M0 0V84H48"/></svg><svg viewBox="-7.5 -7.5 63 99" aria-hidden="true"><path d="M0 0V84H48"/></svg><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 0V22A18 18 0 0 0 18 40H38A18 18 0 0 0 56 22V0M28 40V84"/></svg></h1>
+        <div class="rule" aria-hidden="true"></div>
+        <div class="pager" role="group" aria-label="Mode">
+          <button class="arrow" type="button" data-act="prev" aria-label="Previous mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+          <div class="pick" id="modeName" aria-live="polite">vs CPU</div>
+          <button class="arrow" type="button" data-act="next" aria-label="Next mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+        </div>
+        <p class="note" id="modeNote">First to seven</p>
+        <div class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <button class="go" type="button" data-act="primary">Play</button>
+      </section>
+      <section class="screen" data-for="pause" aria-label="Paused">
+        <p class="cap">Paused</p>
+        <p class="big" id="pauseMode">vs CPU</p>
+        <button class="go" type="button" data-act="primary">Resume</button>
+        <div class="links"><button class="link" type="button" data-act="restart">Restart</button><button class="link" type="button" data-act="quit">Quit</button></div>
+      </section>
+      <section class="screen" data-for="over" aria-label="Result">
+        <p class="cap" id="overMode">vs CPU</p>
+        <p class="big" id="overHead">P1 wins</p>
+        <p class="sub" id="overNote"></p>
+        <button class="go" type="button" data-act="primary">Play again</button>
+        <div class="links"><button class="link" type="button" data-act="quit">Menu</button></div>
+      </section>
+    </div>
+  </div></main>
+
+  <div class="corner">
+    <button id="pause" class="icon" type="button" aria-label="Pause">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6.5v11M15 6.5v11"/></svg>
+    </button>
+    <button id="sound" class="icon" type="button" aria-label="Sound" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/>
+        <path class="wave" d="M15.5 9.2a4.2 4.2 0 0 1 0 5.6M18.2 6.6a7.8 7.8 0 0 1 0 10.8"/>
+        <path class="mute" d="M16 9.5l5 5M21 9.5l-5 5"/>
+      </svg>
+    </button>
+    <button id="theme" class="icon" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>
+      </svg>
+    </button>
+  </div>
+  <p class="foot" id="foot"></p>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- constants (all lengths are in ring radii) ---------- */
+const TAU = Math.PI * 2, HALF = Math.PI / 2;
+const WIN = 7;
+const PW = 0.24;            // arc half-width, radians
+const POST = 0.07;          // post half-width, radians
+const PT = 0.055;           // arc thickness
+const BALL = 0.032;         // ball half-size (it is a square, and its corners count)
+const BALL_R = BALL * 0.35;  // how far its corners are rounded off
+const RHIT = 1 - PT / 2 - BALL;
+const BASE = 1.4, MAXS = 3.3, GAIN = 1.065;
+const MAXS_SOLO = 3.8, GAIN_SOLO = 1.025;   // solo builds slowly: about forty hits to reach its top speed
+const MAX_DEFLECT = 0.9, SAFE = 0.2;
+const SPIN_DECAY = 1.0, SPIN_MAX = 0.5;
+// the ball is a turning square: what it hits with decides the bounce
+const KICK = 0.3;           // how far a corner hit throws the bounce off line, radians
+const SPIN_KICK = 7;        // turning speed a full corner hit adds, radians a second
+const W_MAX = 10, TUMBLE = 1; // fastest it turns, and the slow turn it settles to
+const BEND = 0.055;         // how much its turning bends its path
+const KEY_SPEED = 3.2, PTR_SPEED = 10;
+const T = { cpuSpeed: 1.52, smooth: 0.093, errBase: 0.093, errGain: 0.245, react: 0.245 };   // CPU tuning
+const STEP = 1 / 240;
+const WARP = 0.07;          // tube curvature (matches the shader)
+const WHITE = '#ffffff', MID = '#8c8c8c', DIM = '#4a4a4a';
+const TOUCH = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+const MODES = {                               // what the title screen calls each mode, and its one-line description
+  0: ['Solo', 'Both arcs follow you'], 3: ['Wall', 'One arc and a wall'], 1: ['vs CPU', 'First to seven'],
+  4: ['Blocker', 'CPU and a centre block'], 2: ['2 players', 'First to seven']
+};
+const TWO = { keys: 'A D vs \u2190 \u2192', touch: 'Drag your own arc', pad: 'A stick each' };
+const FOOT = {                                // the line along the bottom: what works on each screen, by how you are playing
+  title: { keys: '\u2190 \u2192 mode \u00A0\u00B7\u00A0 space play', touch: 'Tap the arrows to choose a mode', pad: 'Y mode \u00A0\u00B7\u00A0 A play' },
+  pause: { keys: 'Space resume \u00A0\u00B7\u00A0 R quit', touch: '', pad: 'A resume' },
+  over:  { keys: 'Space play again \u00A0\u00B7\u00A0 R menu', touch: '', pad: 'A play again \u00A0\u00B7\u00A0 Y mode' }
+};
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const rand = (a, b) => a + Math.random() * (b - a);
+const wrap = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
+
+const root = document.documentElement;
+let light = root.getAttribute('data-theme') === 'light';     // the two themes differ only in which colour is paper and which is ink
+const PAPER = [196 / 255, 198 / 255, 175 / 255], INK = [29 / 255, 33 / 255, 24 / 255], SAGE = [201 / 255, 203 / 255, 181 / 255], ORANGE = [221 / 255, 110 / 255, 75 / 255];
+const GLOW = 0, CURVE = 0;                   // the old tube look (halo and curved glass) is switched off; 1 and WARP bring it back
+const appEl = document.querySelector('.app');
+const stage = document.querySelector('.stage');
+const tube = document.querySelector('.tube');
+
+/* ---------- state ---------- */
+// mode 0 = solo (top and bottom arcs move together as mirror images), 1 = vs CPU, 2 = two players,
+// 3 = wall (one arc; the top of the ring is solid), 4 = blocker (vs CPU, with a circle that comes and goes in
+// the middle). 0 and 3 are runs: count the hits, one miss ends it.
+const game = { mode: 1, state: 'idle', prev: 'idle', s: [0, 0], rally: 0, newBest: false, timer: 0, server: 0, auto: false, aim: 0, winner: -1, pred: null, overT: -9 };
+const pads = [
+  { base: HALF,  a: 0, va: 0, vel: 0, hitT: -9, dir: -1, target: null },   // bottom half, solid
+  { base: -HALF, a: 0, va: 0, vel: 0, hitT: -9, dir: 1, target: null }     // top half, hollow
+];
+const ball = { x: 0, y: 0, vx: 0, vy: 0, speed: 0, spin: 0, rot: 0, w: 0, out: false, outSide: 0, trail: [] };
+const cpu = { aim: 0, err: 0, wait: 0, serveAt: 0 };
+const fx = [];
+const keys = {};
+const toast = { text: '', t: -9 };
+let clock = 0;
+const ORDER = [0, 3, 1, 4, 2];                  // the modes in the order they are listed on screen
+const best = { 0: 0, 3: 0 };                // best run, kept separately for solo and wall
+try { for (const m in best) best[m] = +localStorage.getItem('arcrally-best-' + m) || 0; } catch (e) {}
+try { const m = localStorage.getItem('arcrally-mode'); if (m === '0' || m === '2' || m === '3' || m === '4') game.mode = +m; } catch (e) {}
+const run = () => game.mode === 0 || game.mode === 3;
+const vsCpu = () => game.mode === 1 || game.mode === 4;   // 4 is vs CPU with the blocker
+const bestNow = () => best[game.mode] || 0;
+const limit = () => HALF - arcW() - POST - 0.01;   // how far an arc can slide: right up to the post, however much it has shrunk
+
+const padAng = i => pads[i].base + pads[i].a;
+const arcW = () => run() ? Math.max(0.17, PW - 0.002 * game.rally) : PW;   // in a run the arcs shrink a little as it goes on
+
+/* ---------- CRT: the game draws to a buffer, a shader bends it into a tube ---------- */
+function makeGL(canvas) {
+  try {
+    const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+    if (!gl) return null;
+    const sh = (type, src) => {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const vs = 'attribute vec2 p; varying vec2 v; void main(){ v = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }';
+    const fs = `
+      precision mediump float;
+      uniform sampler2D tex; uniform float time, glow, warp;
+      uniform vec3 paper, ink, accent;
+      varying vec2 v;
+      float tap(vec2 uv) { return texture2D(tex, uv).r; }
+      void main() {
+        vec2 c = v * 2.0 - 1.0;
+        c *= (1.0 + warp * dot(c, c)) / (1.0 + warp);              // barrel curve; flat when warp is 0
+        vec2 uv = c * 0.5 + 0.5;
+        float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+        vec4 t = texture2D(tex, uv);
+        float lum = t.r;                                           // the shape itself: full strength, sharp edge
+        if (glow > 0.0) {                                          // only when the glow is on: the light it throws
+          float near = 0.0, far = 0.0;                             // a close halo and a wide, faint one
+          float j = fract(sin(dot(gl_FragCoord.xy, vec2(41.31, 289.17))) * 9431.7);   // each pixel samples a slightly different ring, so the halo is smooth
+          for (int i = 0; i < 12; i++) {
+            float a = (float(i) + j) * 0.5236, k = 0.8 + 0.4 * fract(j * 7.0 + float(i) * 0.618);
+            vec2 d = vec2(cos(a), sin(a)), e = vec2(cos(a + 0.2618), sin(a + 0.2618));
+            near += tap(uv + d * 0.0032) + 0.7 * tap(uv + e * 0.0075);
+            far += tap(uv + d * 0.016 * k) + 0.6 * tap(uv + e * 0.03 * k);
+          }
+          lum += ((near / 20.4) * 0.5 + (far / 19.2) * 0.55) * glow;
+          lum *= 0.99 + 0.01 * sin(time * 31.0);                   // the faintest flicker
+          float n = fract(sin(dot(gl_FragCoord.xy + time * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
+          lum *= 1.0 + (n - 0.5) * 0.05 * (1.0 - t.r);             // a little grain in the glow, none in the white
+        }
+        lum = clamp(lum, 0.0, 1.0) * inside;
+        float acc = min(lum, clamp(t.r - t.g, 0.0, 1.0));          // what the game drew in red takes the accent colour
+        gl_FragColor = vec4(paper + (ink - paper) * (lum - acc) + (accent - paper) * acc, 1.0);
+      }`;
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link');
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'p');
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    const u = {}; ['time', 'glow', 'warp', 'paper', 'ink', 'accent'].forEach(k => { u[k] = gl.getUniformLocation(prog, k); });
+    return Object.assign({ gl }, u);
+  } catch (e) { return null; }
+}
+let view = $('c');
+let crt = makeGL(view);
+if (!crt) {                                   // no WebGL: draw straight to a fresh canvas (no curve or bloom)
+  const fresh = view.cloneNode(); view.replaceWith(fresh); view = fresh;
+  root.classList.add('nogl');
+}
+const ACCENT = crt ? '#ff0000' : WHITE;      // the ball; the shader turns what is drawn in red into the orange accent
+const buf = crt ? document.createElement('canvas') : view;
+const ctx = buf.getContext('2d');
+
+let S = 600, R = 250, cx = 300, cy = 300;
+function resize() {
+  const cs = getComputedStyle(stage);          // the stage's padding is room kept for the scores
+  const w = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h = stage.clientHeight || w;
+  const margin = Math.min(w, h) >= 600 ? 56 : 28;
+  const side = Math.max(200, Math.floor(Math.min(w, h)) - margin);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  view.style.width = side + 'px'; view.style.height = side + 'px';
+  const flank = (stage.clientWidth - side * 0.98) / 2 - 16;    // room beside the court; a score of three digits has to fit in it
+  appEl.style.setProperty('--court', side + 'px');
+  appEl.style.setProperty('--num', Math.round(clamp(Math.min(side * 0.125, flank / 1.78), 30, 112)) + 'px');
+  const px = Math.round(side * dpr);
+  const fine = crt ? clamp(1600 / px, 1, 1.6) : 1;    // drawn finer than shown, so bending it keeps the edges clean
+  view.width = view.height = px;
+  if (crt) buf.width = buf.height = Math.round(px * fine);
+  ctx.setTransform(dpr * fine, 0, 0, dpr * fine, 0, 0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, side, side);
+  if (crt) crt.gl.viewport(0, 0, view.width, view.height);
+  S = side; cx = cy = side / 2; R = side * 0.415;
+}
+function present() {
+  if (!crt) return;
+  const gl = crt.gl;
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+  gl.uniform1f(crt.time, (performance.now() / 1000) % 1000);
+  gl.uniform1f(crt.glow, GLOW); gl.uniform1f(crt.warp, CURVE);
+  gl.uniform3fv(crt.paper, light ? PAPER : INK); gl.uniform3fv(crt.ink, light ? INK : SAGE);
+  gl.uniform3fv(crt.accent, ORANGE);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+/* ---------- sound ---------- */
+let ac = null, soundOn = true;
+try { soundOn = localStorage.getItem('arcrally-sound') !== 'off'; } catch (e) {}
+function beep(f, d, type, sweep, vol) {
+  if (!soundOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = type || 'square';
+    o.frequency.setValueAtTime(f, t);
+    if (sweep) o.frequency.exponentialRampToValueAtTime(f * sweep, t + d);
+    g.gain.setValueAtTime(vol || 0.05, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t + d + 0.02);
+  } catch (e) {}
+}
+
+/* ---------- flow ---------- */
+const HOLD = RHIT - 0.035;                    // where a held ball sits, just inside the arc
+function serve(who) {                         // the server holds the ball on their arc until they let it go
+  game.server = run() ? 0 : who;
+  game.auto = vsCpu() && who === 1;   // only the CPU serves on a clock
+  game.timer = game.auto ? rand(1.2, 1.8) : 0;
+  ball.speed = BASE; ball.spin = 0; ball.w = 0; ball.out = false; ball.vx = ball.vy = 0; ball.trail = [];
+  game.aim = 0; game.rally = 0; game.state = 'serve'; game.pred = null; orbReset();
+  cpu.aim = rand(-0.7, 0.7); cpu.err = rand(-0.04, 0.04); cpu.wait = 0; cpu.serveAt = rand(-0.8, 0.8);
+  holdBall();
+}
+function holdBall() {
+  const a = padAng(game.server);
+  ball.x = Math.cos(a) * HOLD; ball.y = Math.sin(a) * HOLD;
+}
+function serveAim(h) {                        // a moving arc angles the serve; a still one sends it straight across
+  const p = pads[game.server];
+  let d = clamp(p.va * 0.14, -0.35, 0.35);
+  d = clamp(d, (p.a - HALF + SAFE) / 2, (p.a + HALF - SAFE) / 2);   // always lands in the far half
+  game.aim += (d - game.aim) * Math.min(1, h * 14);
+}
+function served() {                          // the held ball as it would leave the arc this instant
+  const p = pads[game.server], a = padAng(game.server), out = a + Math.PI - game.aim;
+  const w = clamp(p.va * 3.1, -W_MAX, W_MAX);  // leaves flat off the arc; a moving arc sets it turning
+  return { x: Math.cos(a) * HOLD, y: Math.sin(a) * HOLD, vx: Math.cos(out) * BASE, vy: Math.sin(out) * BASE,
+    speed: BASE, rot: a, w, spin: clamp(w * BEND, -SPIN_MAX, SPIN_MAX) };
+}
+function launch() {
+  if (game.state !== 'serve') return;
+  const p = pads[game.server];
+  Object.assign(ball, served());
+  ball.trail = [[ball.x, ball.y]]; p.hitT = clock;
+  game.state = 'play';
+  if (game.server === 0) cpu.wait = T.react;
+  beep(780, 0.05);
+}
+function newGame() {
+  game.s = [0, 0]; game.winner = -1; game.newBest = false;
+  serve(0);                                   // you serve first; after that the serve changes hands every point
+  beep(660, 0.08, 'square', 1.5);
+  keepAwake();
+}
+function toIdle() {
+  game.s = [0, 0]; game.winner = -1; game.rally = 0; game.newBest = false; game.state = 'idle'; game.pred = null;
+  ball.speed = 0; fx.length = 0; orbReset();
+  pads[0].target = 0; pads[1].target = 0;      // the arcs glide home
+}
+function setMode(m) {
+  if (m !== game.mode) pads.forEach(p => { p.vel = 0; });
+  game.mode = m;
+  try { localStorage.setItem('arcrally-mode', String(m)); } catch (e) {}
+  $('tag1').textContent = ['Rally', 'P1', 'P1', 'Rally', 'P1'][m];
+  $('tag2').textContent = ['Best', 'CPU', 'P2', 'Best', 'CPU'][m];
+  toIdle();
+}
+const cycle = d => setMode(ORDER[(ORDER.indexOf(game.mode) + d + ORDER.length) % ORDER.length]);   // the next or previous mode in the list
+function toggleSound() {
+  soundOn = !soundOn;
+  try { localStorage.setItem('arcrally-sound', soundOn ? 'on' : 'off'); } catch (e) {}
+  paintChrome(); if (soundOn) beep(660, 0.06);
+}
+function toggleTheme() {
+  const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  root.setAttribute('data-theme', next); light = next === 'light';
+  try { localStorage.setItem('arcrally-theme-2', next); } catch (e) {}
+  paintChrome();
+}
+function paintChrome() {                        // the sound button shows what is set; the phone's status bar takes the screen's colour
+  $('sound').setAttribute('aria-pressed', String(soundOn));
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = light ? '#c4c6af' : '#1d2118';
+}
+const shown = {};
+// The score digits, drawn as single rounded strokes on a 56 by 84 grid.
+const DIGITS = [
+  'M18 0H38A18 18 0 0 1 56 18V66A18 18 0 0 1 38 84H18A18 18 0 0 1 0 66V18A18 18 0 0 1 18 0Z',
+  'M12 18L34 0V84',
+  'M0 20V18A18 18 0 0 1 18 0H38A18 18 0 0 1 56 18V24A18 18 0 0 1 38 42H18A18 18 0 0 0 0 60V84H56',
+  'M0 20V18A18 18 0 0 1 18 0H38A18 18 0 0 1 56 18V24A18 18 0 0 1 38 42H22M38 42A18 18 0 0 1 56 60V66A18 18 0 0 1 38 84H18A18 18 0 0 1 0 66V64',
+  'M44 84V0L0 60H56',
+  'M54 0H0V38H38A18 18 0 0 1 56 56V66A18 18 0 0 1 38 84H18A18 18 0 0 1 0 66V64',
+  'M56 20V18A18 18 0 0 0 38 0H18A18 18 0 0 0 0 18V66A18 18 0 0 0 18 84H38A18 18 0 0 0 56 66V56A18 18 0 0 0 38 38H0',
+  'M0 0H56L26 84',
+  'M20 0H36A17 17 0 0 1 53 17V24A17 17 0 0 1 36 41H20A17 17 0 0 1 3 24V17A17 17 0 0 1 20 0ZM18 41H38A18 18 0 0 1 56 59V66A18 18 0 0 1 38 84H18A18 18 0 0 1 0 66V59A18 18 0 0 1 18 41Z',
+  'M0 64V66A18 18 0 0 0 18 84H38A18 18 0 0 0 56 66V18A18 18 0 0 0 38 0H18A18 18 0 0 0 0 18V28A18 18 0 0 0 18 46H56'
+];
+function setNumber(el, text) {                // the drawing is for the eye; the label carries the number for a screen reader
+  el.setAttribute('aria-label', text);
+  el.innerHTML = [...text].map(c => `<svg class="num" viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="${DIGITS[+c]}"/></svg>`).join('');
+}
+function hud() {                              // scores and menu text; only touches the page when a value changes
+  const solo = run(), st = game.state;
+  // the result screen stays away for a moment after the last point, so the miss can be seen
+  const live = st === 'play' || st === 'serve' || (st === 'over' && clock - game.overT < 0.9);
+  const screen = live ? '' : st === 'paused' ? 'pause' : st === 'over' ? 'over' : 'title';
+  const input = padIn.on ? 'pad' : TOUCH ? 'touch' : 'keys';
+  const lo = Math.min(game.s[0], game.s[1]), hi = Math.max(game.s[0], game.s[1]), name = MODES[game.mode][0];
+  const v = {
+    s1: String(solo ? game.rally : game.s[0]),
+    s2: String(solo ? Math.max(bestNow(), game.rally) : game.s[1]),
+    modeName: name, pauseMode: name, overMode: name,
+    modeNote: '0' + (ORDER.indexOf(game.mode) + 1) + '/0' + ORDER.length + ' \u00B7 ' + (game.mode === 2 ? TWO[input] : MODES[game.mode][1]),
+    overHead: solo ? (game.newBest ? 'New best' : 'Run over') : (vsCpu() && game.winner === 1 ? 'CPU' : 'P' + (game.winner + 1)) + ' wins',
+    overNote: solo ? game.rally + (game.rally === 1 ? ' hit' : ' hits') + (game.newBest ? '' : ' \u00B7 best ' + bestNow()) : hi + ' \u2013 ' + lo,
+    // browsers stop passing controller input to a page that is not in front; say how to get it back
+    foot: padIn.ever && !padIn.on && !document.hasFocus() ? 'Click the game to use the controller' : FOOT[screen || 'title'][input]
+  };
+  if (shown.screen !== screen) {
+    shown.screen = screen; appEl.setAttribute('data-screen', screen);
+    if (live) appEl.setAttribute('data-live', ''); else appEl.removeAttribute('data-live');
+  }
+  if (shown.mode !== game.mode) {
+    shown.mode = game.mode;
+    [...$('dots').children].forEach((d, i) => d.classList.toggle('on', ORDER[i] === game.mode));
+  }
+  for (const id in v) if (shown[id] !== v[id]) {
+    const el = $(id), first = shown[id] === undefined, number = id === 's1' || id === 's2';
+    shown[id] = v[id]; if (number) setNumber(el, v[id]); else el.textContent = v[id];
+    if (!first && number && v[id] !== '0' && el.animate)
+      el.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+function point(winner) {
+  game.s[winner]++;
+  fx.push({ kind: 'goal', side: 1 - winner, t: clock });
+  beep(110, 0.45, 'sawtooth', 0.5, 0.07);
+  if (game.s[winner] >= WIN) { game.winner = winner; game.state = 'over'; game.overT = clock; game.pred = null; }
+  else serve(1 - game.server);
+}
+function endRun() {                           // solo and wall: one miss ends the run
+  game.newBest = game.rally > bestNow();
+  if (game.newBest) {
+    best[game.mode] = game.rally;
+    try { localStorage.setItem('arcrally-best-' + game.mode, String(game.rally)); } catch (e) {}
+  }
+  fx.push({ kind: 'goal', side: ball.outSide, t: clock });
+  beep(110, 0.45, 'sawtooth', 0.5, 0.07);
+  game.state = 'over'; game.overT = clock; game.pred = null;
+}
+function primary(from) {                      // from: which controller pressed it, when two are in play
+  if (game.state === 'idle' || game.state === 'over') newGame();
+  else if (game.state === 'paused') togglePause();
+  else if (game.state === 'serve' && !game.auto) {
+    if (from === undefined || game.mode !== 2 || from === game.server) launch();   // only the server's own controller serves
+  }
+}
+function togglePause() {
+  if (game.state === 'paused') game.state = game.prev;
+  else if (game.state === 'play' || game.state === 'serve') { game.prev = game.state; game.state = 'paused'; }
+}
+function say(text) { toast.text = text; toast.t = performance.now() / 1000; }
+
+/* ---------- controllers ----------
+   Point the left stick at the ring and your arc goes there, in every mode; the d-pad nudges it.
+   A serves; Start pauses; Y or Select changes mode. The bumpers nudge like the d-pad.
+   2 players: one controller each, or share one (left stick = player 1, right stick = player 2). */
+const padIn = { v: [0, 0], aim: [null, null], pow: [0, 0], on: false, ever: false };
+const STICK_SPEED = 4.4, STICK_SMOOTH = 0.14;   // top speed of an arc under the stick, and how softly it follows
+const padPrev = {}, padLive = {};
+function realPads() {
+  // Keyboard and mouse receivers often show up as a "gamepad" too and take the first slot.
+  // Real controllers report the standard layout, so use those; only if there are none, accept
+  // an unknown device once somebody has actually pressed a button on it.
+  let all = [];
+  try { all = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(g => g && g.connected); } catch (e) {}
+  for (const g of all) if (g.buttons.some(b => b.pressed)) padLive[g.index] = true;
+  const std = all.filter(g => g.mapping === 'standard');
+  if (std.length) padIn.ever = true;
+  return std.length ? std : all.filter(g => padLive[g.index]);
+}
+function pollPads() {
+  padIn.v[0] = padIn.v[1] = 0; padIn.aim[0] = padIn.aim[1] = null;
+  const list = realPads();
+  padIn.on = list.length > 0;
+  const stick = (x, y) => {                    // where it points and how hard, or null at rest
+    x = x || 0; y = y || 0; const m = Math.hypot(x, y);
+    return m > 0.3 ? { ang: Math.atan2(y, x), pow: Math.pow(Math.min(1, (m - 0.3) / 0.65), 1.6) } : null;   // wide dead zone, slow start
+  };
+  const take = (i, st) => { if (st) { padIn.aim[i] = st.ang; padIn.pow[i] = st.pow; } };
+  list.forEach((g, n) => {
+    const down = i => { const b = g.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };   // some pads report triggers by value only
+    const prev = padPrev[g.index] || (padPrev[g.index] = []);
+    const hit = i => down(i) && !prev[i];
+    const left = stick(g.axes[0], g.axes[1]), right = stick(g.axes[2], g.axes[3]);
+    const dpad = ((down(15) || down(5)) ? 1 : 0) - ((down(14) || down(4)) ? 1 : 0);   // + is right; bumpers count too
+    if (game.mode !== 2) {                       // one player: any controller is you
+      if (padIn.aim[0] === null) take(0, left);
+      padIn.v[0] = padIn.v[0] || dpad;
+    } else if (list.length === 1) {              // 2 players sharing one: a stick each
+      take(0, left); take(1, right); padIn.v[0] = dpad;
+    } else if (n < 2) { take(n, left); padIn.v[n] = dpad; }                      // 2 players, one each
+    if (hit(0)) primary(list.length > 1 ? n : undefined);
+    if (hit(9)) { if (game.state === 'play' || game.state === 'serve') togglePause(); else primary(); }
+    if (hit(3) || hit(8)) cycle(1);
+    if (game.state === 'idle') { if (hit(14)) cycle(-1); if (hit(15)) cycle(1); }   // on the title screen the d-pad picks the mode too
+    for (let i = 0; i < 17; i++) prev[i] = down(i);
+  });
+}
+
+// Safari (iPhone included) only shows a controller after a button is pressed on it; say so when it appears
+addEventListener('gamepadconnected', e => { if (e.gamepad && e.gamepad.mapping === 'standard') { say('Controller connected'); keepAwake(); } });
+addEventListener('gamepaddisconnected', e => { if (e.gamepad && e.gamepad.mapping === 'standard') say('Controller disconnected'); });
+
+// with a controller nobody touches the glass, so stop the phone dimming mid-rally
+let wake = null, wakeAsked = false;
+function keepAwake() {
+  if (wake || wakeAsked || document.hidden || !navigator.wakeLock) return;
+  wakeAsked = true;
+  try {
+    navigator.wakeLock.request('screen').then(
+      w => { wake = w; wakeAsked = false; w.addEventListener('release', () => { wake = null; }); },
+      () => { wakeAsked = false; });
+  } catch (e) { wakeAsked = false; }
+}
+
+/* ---------- where does the ball meet the ring (the CPU reads this) ---------- */
+function predict() {
+  return trace({ x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, spin: ball.spin, rot: ball.rot, w: ball.w, speed: ball.speed });
+}
+// Follows a ball (a copy of it) to where it will next meet an arc's part of the ring, and keeps the path it takes.
+function trace(q) {
+  const through = run(), h = through ? STEP : 1 / 120;   // in a run, follow it through bounces off the posts and the wall
+  const pts = [q.x, q.y], end = phi => { pts.push(q.x, q.y); return { ang: phi, x: q.x, y: q.y, rot: q.rot, pts }; };
+  let bounces = 0;
+  for (let i = 0; i < (through ? 2400 : 600); i++) {
+    fly(q, h);
+    if (orbSolid() && hitOrb(q)) { pts.push(q.x, q.y); continue; }
+    if (i % 3 === 2) pts.push(q.x, q.y);
+    const r2 = q.x * q.x + q.y * q.y;
+    if (r2 < 0.8 || q.x * q.vx + q.y * q.vy <= 0) continue;
+    const phi = Math.atan2(q.y, q.x), tilt = tiltOf(q.rot, phi), rc = RHIT + BALL - reachOf(tilt);
+    if (r2 < rc * rc) continue;
+    if (!through || !solid(phi)) return end(phi);
+    if (++bounces > 5) return null;
+    pts.push(q.x, q.y);
+    bounceOff(q, phi, -Math.sin(4 * tilt), rc);
+  }
+  return null;
+}
+
+/* ---------- the blocker (mode 4): a circle in the middle of the court that comes and goes ----------
+   It waits, shows a dashed outline of where it is about to be, turns solid for a few seconds, blinks, and goes.
+   While solid the ball bounces off it like off a post, so a shot through the middle can come straight back. */
+const ORB = 0.15, ORB_WARN = 0.9;
+const orb = { phase: 'off', t: 2, hitT: -9 };
+const orbSolid = () => game.mode === 4 && orb.phase === 'on';
+function orbReset() { orb.phase = 'off'; orb.t = rand(1.6, 3.2); }
+function stepOrb(h) {
+  orb.t -= h;
+  if (orb.t > 0) return;
+  if (orb.phase === 'off') { orb.phase = 'warn'; orb.t = ORB_WARN; beep(330, 0.05, 'sine'); }
+  else if (orb.phase === 'warn') {
+    if (Math.hypot(ball.x, ball.y) < ORB + 0.14) { orb.t = 0.04; return; }   // never closes on top of the ball
+    orb.phase = 'on'; orb.t = rand(4, 6.5); beep(440, 0.05, 'sine');
+  } else { orb.phase = 'off'; orb.t = rand(3, 5.5); }
+}
+function hitOrb(q) {                           // bounces a ball (or a copy of it) off the blocker; true if it did
+  if (q.x * q.vx + q.y * q.vy >= 0) return false;                // already heading away from the middle
+  const r = Math.hypot(q.x, q.y), phi = Math.atan2(q.y, q.x), tilt = tiltOf(q.rot, phi), rc = ORB + reachOf(tilt);
+  if (r > rc) return false;
+  const nx = Math.cos(phi), ny = Math.sin(phi), corner = Math.sin(4 * tilt);
+  const vn = q.vx * nx + q.vy * ny, vt = -q.vx * ny + q.vy * nx;
+  const out = phi + clamp(Math.atan2(vt, -vn) + KICK * corner, -1.3, 1.3);   // a mirror bounce, bent by the corner that hit
+  q.vx = Math.cos(out) * q.speed; q.vy = Math.sin(out) * q.speed;
+  q.w = clamp(-0.35 * q.w + SPIN_KICK * corner, -W_MAX, W_MAX);
+  q.spin = clamp(q.w * BEND, -SPIN_MAX, SPIN_MAX);
+  q.x = nx * (rc + 0.002); q.y = ny * (rc + 0.002);
+  return true;
+}
+
+/* ---------- the ball as a turning square: these work on the ball itself or on a copy of it ---------- */
+function fly(q, h) {                           // one step of flight: the path bends with the spin, the square turns
+  if (q.spin) {
+    const a = q.spin * h, c = Math.cos(a), s = Math.sin(a), t = q.vx * c - q.vy * s;
+    q.vy = q.vx * s + q.vy * c; q.vx = t;
+    q.spin *= Math.exp(-h * SPIN_DECAY);
+    if (Math.abs(q.spin) < 0.01) q.spin = 0;
+  }
+  if (q.w) {                                   // the turning slows but never quite stops
+    q.rot += q.w * h;
+    const m = Math.abs(q.w);
+    q.w = Math.sign(q.w) * Math.max(Math.min(m, TUMBLE), m * Math.exp(-h * SPIN_DECAY));
+  }
+  q.x += q.vx * h; q.y += q.vy * h;
+}
+// How the square is turned against the ring: 0 is a flat side, an eighth of a turn is a corner dead on.
+function tiltOf(rot, phi) {
+  let t = (rot - phi) % HALF;
+  if (t > HALF / 2) t -= HALF; else if (t < -HALF / 2) t += HALF;
+  return t;
+}
+const reachOf = tilt => (BALL - BALL_R) * (Math.abs(Math.cos(tilt)) + Math.abs(Math.sin(tilt))) + BALL_R;   // a corner sticks out further than a side
+const solid = phi => { const sy = Math.sin(phi); return Math.abs(sy) < Math.sin(POST) || (game.mode === 3 && sy < 0); };   // a post, or the wall
+function bounceOff(q, phi, corner, rc) {       // a mirror bounce off something solid, bent by the corner that hit
+  const nx = Math.cos(phi), ny = Math.sin(phi), half = run() ? 0.5 : 1;
+  const kick = -(KICK * corner + 0.012 * q.w) * half;
+  const vn = q.vx * nx + q.vy * ny, vt = -q.vx * ny + q.vy * nx;
+  const out = phi + Math.PI - clamp(Math.atan2(vt, vn) + kick, -1.25, 1.25);
+  q.vx = Math.cos(out) * q.speed; q.vy = Math.sin(out) * q.speed;
+  q.w = clamp(-0.35 * q.w + SPIN_KICK * corner, -W_MAX, W_MAX);
+  q.spin = clamp(q.w * BEND, -SPIN_MAX, SPIN_MAX) * half;
+  q.x = nx * (rc - 0.002); q.y = ny * (rc - 0.002);
+}
+
+/* ---------- simulation ---------- */
+function keyDir(i) {
+  let right, left;                             // + is toward the right of the screen
+  if (game.mode !== 2) {                       // one player: either set of keys
+    if (i !== 0) return 0;
+    right = keys.KeyD || keys.ArrowRight; left = keys.KeyA || keys.ArrowLeft;
+  } else if (i === 0) { right = keys.KeyD; left = keys.KeyA; }
+  else { right = keys.ArrowRight; left = keys.ArrowLeft; }
+  return (right ? 1 : 0) - (left ? 1 : 0);
+}
+/* Arcs never start or stop dead. Going to a place (mouse, touch, stick) is a critically damped
+   spring: it eases in, eases out and does not overshoot. Holding a key builds speed and lets it
+   bleed off on release. */
+function damp(p, target, smooth, maxSpeed, h) {
+  const om = 2 / smooth, x = om * h, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const lim = maxSpeed * smooth, ch = clamp(p.a - target, -lim, lim), goal = p.a - ch;
+  const tmp = (p.vel + om * ch) * h;
+  p.vel = (p.vel - om * tmp) * e;
+  let out = goal + (ch + tmp) * e;
+  if ((target - p.a > 0) === (out > target)) { out = target; p.vel = 0; }
+  p.a = out;
+}
+function drive(p, rate, target, smooth, maxSpeed, h) {
+  if (rate) { p.target = null; p.vel += (rate - p.vel) * (1 - Math.exp(-h * 16)); p.a += p.vel * h; }
+  else if (target !== null) damp(p, target, smooth, maxSpeed, h);
+  else { p.vel *= Math.exp(-h * 75); p.a += p.vel * h; }       // a short settle on release, not a slide
+}
+function stepPads(h) {
+  for (let i = 0; i < 2; i++) {
+    const p = pads[i], prev = p.a;
+    if (i === 1 && game.mode === 0) {            // solo: the top arc is the bottom one's mirror image, straight above it
+      p.a = -pads[0].a; p.vel = -pads[0].vel; p.target = null; p.va = (p.a - prev) / h;
+      continue;
+    }
+    if (i === 1 && game.mode === 3) { p.va = 0; continue; }   // wall: there is no top arc
+    if (vsCpu() && i === 1) {
+      let target = 0;
+      const pr = game.pred;
+      if (game.state === 'serve' && game.server === 1) target = cpu.serveAt;   // picks a spot to serve from
+      else if (cpu.wait > 0) { cpu.wait -= h; target = p.a; }       // reaction lag after your hit
+      else if (game.state === 'play' && !ball.out && pr && Math.sin(pr.ang) < 0) {
+        target = wrap(pr.ang - p.base) + cpu.aim * PW * 0.75 + cpu.err;
+      }
+      damp(p, target, T.smooth, T.cpuSpeed, h);
+    } else {
+      const k = game.state === 'idle' ? 0 : keyDir(i) || padIn.v[i];   // on the title screen left and right pick the mode instead
+      let smooth = 0.06, maxS = PTR_SPEED;
+      if (!k && padIn.aim[i] !== null) {          // the stick points at the ring; a push toward the far half mirrors back into yours
+        let d = wrap(padIn.aim[i] - p.base);
+        if (Math.abs(d) > HALF) d = Math.sign(d) * (Math.PI - Math.abs(d));
+        p.target = clamp(d, -limit(), limit());
+        smooth = STICK_SMOOTH; maxS = STICK_SPEED * (0.2 + 0.8 * padIn.pow[i]);
+      }
+      drive(p, k * p.dir * KEY_SPEED, p.target, smooth, maxS, h);
+    }
+    const lim = limit();
+    if (p.a > lim) { p.a = lim; if (p.vel > 0) p.vel = 0; }
+    else if (p.a < -lim) { p.a = -lim; if (p.vel < 0) p.vel = 0; }
+    p.va = (p.a - prev) / h;
+  }
+}
+function stepBall(h) {
+  const b = ball, solo = run();
+  fly(b, h);
+  const r = Math.hypot(b.x, b.y);
+  if (b.out) { if (r > 1.22) { if (solo) endRun(); else point(1 - b.outSide); } return; }
+  if (orbSolid() && hitOrb(b)) { orb.hitT = clock; beep(260, 0.06); if (Math.abs(b.w) > 3) beep(1040, 0.03); return; }
+  if (b.x * b.vx + b.y * b.vy <= 0) return;
+
+  const phi = Math.atan2(b.y, b.x), nx = Math.cos(phi), ny = Math.sin(phi);
+  const tilt = tiltOf(b.rot, phi), rc = RHIT + BALL - reachOf(tilt);   // a corner touches sooner than a flat side
+  if (r < rc) return;
+  // A corner that lands off-centre throws the bounce sideways and sets the square turning; a flat side or a
+  // corner dead on does neither. Turning it already has also drags the bounce a little.
+  const corner = -Math.sin(4 * tilt);
+  const mark = () => {
+    b.trail.push([b.x, b.y]); fx.push({ kind: 'hit', ang: phi, t: clock });
+    if (Math.abs(corner) > 0.5) beep(1040, 0.03);
+  };
+  if (solid(phi)) { bounceOff(b, phi, corner, rc); mark(); beep(260, 0.06); return; }
+
+  const kick = -(KICK * corner + 0.012 * b.w) * (solo ? 0.5 : 1);   // in a run, corners throw it half as far
+  const land = drag => {                       // drag: how fast the arc is sliding past
+    b.w = clamp(-0.35 * b.w + SPIN_KICK * corner + drag * 3.1, -W_MAX, W_MAX);
+    b.spin = clamp(b.w * BEND, -SPIN_MAX, SPIN_MAX) * (solo ? 0.5 : 1);   // and its path bends half as much
+    b.x = nx * (rc - 0.002); b.y = ny * (rc - 0.002);
+    mark();
+  };
+  const side = ny > 0 ? 0 : 1, d = wrap(phi - padAng(side));
+  const p = pads[side], pw = arcW();
+  if (Math.abs(d) <= pw + 0.03) {
+    let delta = clamp(d / pw, -1, 1) * MAX_DEFLECT + clamp(p.va * 0.11, -0.22, 0.22) + kick;
+    if (solo) {                                                       // a run never gets a clean return, and it gets wilder
+      const wild = Math.min(0.45, 0.12 + 0.008 * game.rally);       // starts nearly true, loosens as the run grows
+      delta += rand(-wild, wild);
+    }
+    delta = clamp(delta, (p.a - HALF + SAFE) / 2, (p.a + HALF - SAFE) / 2);   // always lands in the far half
+    const out = phi + Math.PI - delta;
+    b.speed = solo ? Math.min(MAXS_SOLO, b.speed * GAIN_SOLO) : Math.min(MAXS, b.speed * GAIN);
+    b.vx = Math.cos(out) * b.speed; b.vy = Math.sin(out) * b.speed;
+    land(p.va); p.hitT = clock;
+    game.rally++;
+    beep(side === 0 ? 520 : 390, 0.07, 'square', 1.6);
+    if (side === 0) {
+      cpu.aim = rand(-0.7, 0.7);
+      cpu.err = rand(-1, 1) * (T.errBase + T.errGain * (b.speed - BASE) / (MAXS - BASE));
+      cpu.wait = T.react;
+    }
+  } else {
+    b.out = true; b.outSide = side;
+  }
+}
+function advance(dt) {
+  if (game.state === 'paused') return;
+  clock += dt;
+  const n = Math.max(1, Math.ceil(dt / STEP)), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    stepPads(h);
+    if (game.state === 'serve') {
+      holdBall(); serveAim(h);
+      if (game.auto) { game.timer -= h; if (game.timer <= 0) launch(); }
+    } else if (game.state === 'play') { if (game.mode === 4) stepOrb(h); stepBall(h); }
+  }
+  game.pred = (vsCpu() && game.state === 'play' && !ball.out) ? predict() : null;   // where the ball is heading, for the CPU
+  for (let i = fx.length - 1; i >= 0; i--) if (clock - fx[i].t > 1) fx.splice(i, 1);
+}
+
+/* ---------- drawing (white phosphor on a black tube) ---------- */
+function sector(r0, r1, a0, a1) {
+  ctx.beginPath(); ctx.arc(0, 0, r1, a0, a1); ctx.arc(0, 0, r0, a1, a0, true); ctx.closePath();
+}
+function roundSector(r0, r1, a0, a1, rad) {   // a piece of ring with its four corners rounded off
+  rad = Math.max(0, Math.min(rad, (r1 - r0) / 2, (a1 - a0) * r0 / 2));
+  const d0 = rad / r0, d1 = rad / r1, at = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
+  ctx.beginPath();
+  ctx.arc(0, 0, r1, a0 + d1, a1 - d1);
+  ctx.quadraticCurveTo(...at(r1, a1), ...at(r1 - rad, a1));
+  ctx.lineTo(...at(r0 + rad, a1));
+  ctx.quadraticCurveTo(...at(r0, a1), ...at(r0, a1 - d0));
+  ctx.arc(0, 0, r0, a1 - d0, a0 + d0, true);
+  ctx.quadraticCurveTo(...at(r0, a0), ...at(r0 + rad, a0));
+  ctx.lineTo(...at(r1 - rad, a0));
+  ctx.quadraticCurveTo(...at(r1, a0), ...at(r1, a0 + d1));
+  ctx.closePath();
+}
+function roundBox(x, y, w, h, rad) {           // a filled box with rounded corners
+  if (!ctx.roundRect) { ctx.fillRect(x, y, w, h); return; }
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, rad); ctx.fill();
+}
+function setType(size) {
+  ctx.font = `500 ${size}px 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = (size * 0.12) + 'px';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+}
+// tube text is always white on black (glow would wash out dark-on-white); `framed` marks the main / selected one
+function label(text, x, y, size, framed, color) {
+  text = text.toUpperCase();                   // court notices are set like the rest: small capitals in the data face
+  setType(size * 0.86);
+  const w = ctx.measureText(text).width, padX = size * 0.8, h = size * 2;
+  const block = framed;                        // the main label is a solid olive block with paper-coloured type
+  ctx.fillStyle = block ? '#9e9e9e' : '#000';
+  if (block) roundBox(x - w / 2 - padX, y - h / 2, w + padX * 2, h, size * 0.45); else ctx.fillRect(x - w / 2 - padX, y - h / 2, w + padX * 2, h);
+  ctx.fillStyle = block ? '#000' : (color || WHITE);
+  ctx.fillText(text, x + (('letterSpacing' in ctx) ? size * 0.06 : 0), y + size * 0.06);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  return w + padX * 2;
+}
+
+// The aiming line: a short row of dots leading out of a held ball along the path its serve will take, tapering off.
+const GUIDE = 0.46;                          // how far ahead of the ball the dots reach
+function guide(g) {
+  const pts = g.pts, n = pts.length / 2, gap = 0.052, lead = 0.09, tail = 0.075;
+  let total = 0;
+  for (let i = 1; i < n; i++) total += Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
+  const stop = Math.min(GUIDE, total - tail), rad = Math.max(1.3, R * 0.0085);
+  let next = lead, walked = 0;
+  ctx.fillStyle = MID; ctx.beginPath();
+  for (let i = 1; i < n && next <= stop; i++) {
+    const x0 = pts[i * 2 - 2], y0 = pts[i * 2 - 1], x1 = pts[i * 2], y1 = pts[i * 2 + 1], d = Math.hypot(x1 - x0, y1 - y0);
+    while (d > 0 && next <= walked + d && next <= stop) {
+      const t = (next - walked) / d, x = (x0 + (x1 - x0) * t) * R, y = (y0 + (y1 - y0) * t) * R;
+      const k = rad * (1 - 0.6 * (next - lead) / (GUIDE - lead));   // each dot a little smaller than the one before
+      ctx.moveTo(x + k, y); ctx.arc(x, y, k, 0, TAU);
+      next += gap;
+    }
+    walked += d;
+  }
+  ctx.fill();
+}
+
+function draw(dt) {
+  // wipe clean every frame: flat drawing, no trails
+  ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, S, S);
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.lineCap = 'butt'; ctx.setLineDash([]);
+  const solo = run(), wall = game.mode === 3, thin = Math.max(1.5, R * 0.007);
+  const lw = PT * R, bw = Math.max(2.5, R * 0.012), pw = arcW();
+
+  // ring
+  ctx.strokeStyle = DIM; ctx.lineWidth = thin;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+
+  // the rim keeps score: it lights up as points or hits land
+  if (solo) {                                  // sixty marks, one per hit, clockwise from the top; long mark = best run
+    for (let i = 0; i < 60; i++) {
+      const a = -HALF + (i + 0.5) * TAU / 60, lit = i < game.rally % 61, best = bestNow() > 0 && i === (bestNow() - 1) % 60;
+      ctx.strokeStyle = lit ? WHITE : best ? MID : DIM; ctx.lineWidth = thin * (lit ? 1.6 : 1);
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * 1.07, Math.sin(a) * R * 1.07);
+      ctx.lineTo(Math.cos(a) * R * (best ? 1.135 : 1.105), Math.sin(a) * R * (best ? 1.135 : 1.105)); ctx.stroke();
+    }
+  } else {                                     // seven blocks a side, one per point
+    for (let side = 0; side < 2; side++) for (let k = 0; k < WIN; k++) {
+      const off = (k - (WIN - 1) / 2) * 0.115;
+      const a = side === 0 ? HALF - off : off - HALF;                // both fill from left to right
+      ctx.fillStyle = k < game.s[side] ? WHITE : DIM;         // one dot per point
+      ctx.beginPath(); ctx.arc(Math.cos(a) * R * 1.095, Math.sin(a) * R * 1.095, R * 0.02, 0, TAU); ctx.fill();
+    }
+  }
+
+  if (!solo && game.state !== 'idle') {        // net across the middle
+    ctx.strokeStyle = MID; ctx.lineWidth = Math.max(1.5, R * 0.007); ctx.setLineDash([R * 0.045, R * 0.045]);
+    ctx.beginPath(); ctx.moveTo(-R * 0.93, 0); ctx.lineTo(R * 0.93, 0); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (wall) {                                  // the wall: the whole top of the ring, drawn as one long outline
+    ctx.fillStyle = WHITE; roundSector(R - lw / 2, R + lw / 2, Math.PI - POST, TAU + POST, lw * 0.38); ctx.fill();
+    ctx.fillStyle = '#000'; roundSector(R - lw / 2 + bw, R + lw / 2 - bw, Math.PI - POST + bw / R, TAU + POST - bw / R, Math.max(0, lw * 0.38 - bw)); ctx.fill();
+  } else {                                     // posts are outlines: black inside, white edge
+    const ow = Math.max(2.5, R * 0.012), oa = ow / 2 / R;
+    ctx.fillStyle = '#000'; ctx.strokeStyle = WHITE; ctx.lineWidth = ow; ctx.lineJoin = 'round';
+    for (const c of [0, Math.PI]) {
+      roundSector(R * 0.95 + ow / 2, R * 1.05 - ow / 2, c - POST + oa, c + POST - oa, R * 0.02);
+      ctx.fill(); ctx.stroke();
+    }
+  }
+  if (game.mode === 4 && orb.phase !== 'off' && (game.state === 'play' || (game.state === 'paused' && game.prev === 'play'))) {
+    const ow = Math.max(2.5, R * 0.012);
+    if (orb.phase === 'warn') {                // about to appear: a dashed outline growing to full size
+      const k = clamp(1 - orb.t / ORB_WARN, 0, 1);
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, ORB * R * (0.5 + 0.5 * k), 0, TAU); ctx.fill();
+      ctx.strokeStyle = MID; ctx.lineWidth = thin * 1.3; ctx.setLineDash([R * 0.028, R * 0.028]);
+      ctx.beginPath(); ctx.arc(0, 0, ORB * R * (0.5 + 0.5 * k), 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    } else {                                   // solid: an outline like the posts; it blinks just before it goes
+      const k = clock - orb.hitT, give = k >= 0 && k < 0.45 ? 0.012 * Math.exp(-k * 9) * Math.cos(k * 22) : 0;
+      const going = orb.t < 0.8 && Math.floor(orb.t * 10) % 2 === 0;
+      ctx.fillStyle = '#000'; ctx.strokeStyle = going ? MID : WHITE; ctx.lineWidth = ow;
+      ctx.beginPath(); ctx.arc(0, 0, (ORB - give) * R - ow / 2, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+  }
+  if (solo) {
+    ctx.fillStyle = MID; ctx.fillRect(-R * 0.012, -R * 0.012, R * 0.024, R * 0.024);   // centre pip
+  }
+
+  // miss flash: hatched band where the ball got out
+  for (const f of fx) {
+    if (f.kind !== 'goal') continue;
+    const age = clock - f.t;
+    if (age > 0.9 || Math.floor(age * 6) % 2) continue;
+    const a0 = f.side === 0 ? 0 : Math.PI;
+    ctx.save();
+    sector(R * 0.96, R * 1.06, f.side === 2 ? 0 : a0, f.side === 2 ? TAU : a0 + Math.PI); ctx.clip();
+    ctx.strokeStyle = WHITE; ctx.lineWidth = Math.max(2, R * 0.012);
+    const L = R * 1.3, sp = Math.max(8, R * 0.045);
+    ctx.beginPath();
+    for (let x = -3 * L; x < L; x += sp) { ctx.moveTo(x, -L); ctx.lineTo(x + 2 * L, L); }
+    ctx.stroke(); ctx.restore();
+  }
+
+  // hit ripple
+  for (const f of fx) {
+    if (f.kind !== 'hit') continue;
+    const age = (clock - f.t) / 0.5; if (age > 1) continue;
+    const v = Math.round(255 * (1 - age));
+    ctx.strokeStyle = `rgb(${v},${v},${v})`; ctx.lineWidth = thin * 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, R * (0.93 - age * 0.16), f.ang - 0.14 - age * 0.25, f.ang + 0.14 + age * 0.25); ctx.stroke();
+  }
+
+  // arcs: yours solid, the other hollow
+  for (let i = 0; i < (wall ? 1 : 2); i++) {
+    const a = padAng(i), k = clock - pads[i].hitT;
+    const Ra = R * (1 + (k >= 0 && k < 0.45 ? 0.018 * Math.exp(-k * 9) * Math.cos(k * 22) : 0));   // gives when struck, springs back
+    ctx.fillStyle = WHITE;
+    roundSector(Ra - lw / 2, Ra + lw / 2, a - pw, a + pw, lw * 0.38); ctx.fill();
+    if (i === 1 && !solo) {                      // the other side's arc is an outline; in solo both are yours
+      ctx.fillStyle = '#000';
+      roundSector(Ra - lw / 2 + bw, Ra + lw / 2 - bw, a - pw + bw / R, a + pw - bw / R, Math.max(0, lw * 0.38 - bw)); ctx.fill();
+    }
+  }
+
+  const serving = game.state === 'serve' || (game.state === 'paused' && game.prev === 'serve');
+  // aiming a serve: a held ball shows the serve it would make right now
+  if (serving) { const g = trace(served()); if (g) guide(g); }
+
+  if (game.state === 'play') ball.trail = [[ball.x, ball.y]];
+
+  // ball: a square shown at the angle it has actually turned to
+  if (serving || game.state === 'play' || (game.state === 'paused' && game.prev === 'play')) {
+    ctx.fillStyle = ACCENT;
+    ctx.save(); ctx.translate(ball.x * R, ball.y * R); ctx.rotate(serving ? padAng(game.server) : ball.rot);
+    roundBox(-BALL * R, -BALL * R, BALL * R * 2, BALL * R * 2, BALL_R * R); ctx.restore();
+  }
+
+  if (!appEl.hasAttribute('data-live')) {      // a menu is up: the inside of the ring is cleared for it
+    ctx.fillStyle = 'rgba(0,0,0,0.92)'; ctx.beginPath(); ctx.arc(0, 0, R * 0.9, 0, TAU); ctx.fill();
+  }
+  // on the court itself: only the serve prompt and passing notices; the menus say the rest
+  ctx.shadowBlur = 0;
+  const size = Math.max(13, R * 0.06);
+  if (game.state === 'serve' && !game.auto && Math.floor(performance.now() / 800) % 2 === 0) {   // your ball: let it go when ready
+    const how = (padIn.on ? 'Press A' : TOUCH ? 'Tap' : 'Press space') + ' to serve';
+    label(game.mode === 2 ? 'P' + (game.server + 1) + ', ' + how.toLowerCase().replace('press a', 'press A') : how, 0, R * 0.3, size * 0.85, false);
+  }
+  const tAge = performance.now() / 1000 - toast.t;
+  if (tAge >= 0 && tAge < 1.2) label(toast.text, 0, -R * 0.56, size * 0.7, false);
+  ctx.restore();
+  present();
+}
+
+/* ---------- input ---------- */
+addEventListener('keydown', e => {
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  keys[e.code] = true;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Space' || e.code === 'Enter') primary();
+  else if (e.code === 'KeyP') togglePause();
+  else if (e.code === 'Escape') togglePause();          // opens and closes the menu during a game
+  else if (e.code === 'KeyR') toIdle();
+  else if (/^Digit[1-5]$/.test(e.code)) setMode(ORDER[+e.code.slice(5) - 1]);
+  else if (game.state === 'idle' && (e.code === 'ArrowLeft' || e.code === 'KeyA')) cycle(-1);
+  else if (game.state === 'idle' && (e.code === 'ArrowRight' || e.code === 'KeyD')) cycle(1);
+  else if (e.code === 'KeyM') toggleSound();
+  else if (e.code === 'KeyT') toggleTheme();
+});
+const ACTS = { primary: () => primary(), restart: newGame, quit: toIdle, prev: () => cycle(-1), next: () => cycle(1) };   // the menu buttons
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => { ACTS[b.dataset.act](); b.blur(); }));
+$('pause').addEventListener('click', e => { togglePause(); e.currentTarget.blur(); });
+$('sound').addEventListener('click', e => { toggleSound(); e.currentTarget.blur(); });
+$('theme').addEventListener('click', e => { toggleTheme(); e.currentTarget.blur(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+function courtXY(e) {                          // pointer position in court pixels, centre origin
+  const r = view.getBoundingClientRect();
+  let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1;
+  if (crt && CURVE) { const k = (1 + CURVE * (x * x + y * y)) / (1 + CURVE); x *= k; y *= k; }   // undo the tube curve
+  return [x * S / 2, y * S / 2];
+}
+function pointer(e) {
+  const [dx, dy] = courtXY(e);
+  const p = pads[game.mode === 2 && dy < 0 ? 1 : 0];
+  p.target = clamp(p.dir * Math.asin(clamp(dx / R, -1, 1)), -limit(), limit());         // arc follows the pointer across
+}
+stage.addEventListener('pointermove', pointer);
+stage.addEventListener('pointerdown', e => {
+  if (e.target !== view) return;
+  pointer(e);
+  if (game.state === 'serve') primary();         // a tap on the court serves; starting and resuming are on the menu card
+});
+// while a game is on, a finger anywhere outside the court steers too (on a phone, the cleared space underneath it)
+const steer = e => { if (appEl.hasAttribute('data-live') && !stage.contains(e.target) && !e.target.closest('button')) pointer(e); };
+appEl.addEventListener('pointermove', steer);
+appEl.addEventListener('pointerdown', steer);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (game.state === 'play' || game.state === 'serve')) togglePause();
+  if (!document.hidden && game.state !== 'idle') keepAwake();
+});
+
+// phones keep sound locked until the screen is touched or a key is pressed; a controller button does not count
+function unlockAudio() {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch (e) {}
+}
+['pointerdown', 'touchend', 'keydown'].forEach(t => addEventListener(t, unlockAudio, { passive: true }));
+
+/* ---------- boot ---------- */
+paintChrome();
+setMode(game.mode);
+resize();
+if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+addEventListener('resize', resize);
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  pollPads(); advance(dt); draw(dt); hud();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+window.__arc = { orb, game, ball, pads, advance, draw, hud, newGame, launch, setMode, pollPads, padIn, predict, trace, served, keys, T, gl: !!crt };
+})();
+</script>
+</body>
+</html>
