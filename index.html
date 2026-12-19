@@ -160,11 +160,13 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 }
 .app[data-live] .foot { visibility: hidden; }
 .app[data-screen="title"] .score { visibility: hidden; }      /* nothing to score yet */
+.app[data-mode="2"][data-live] .score { visibility: hidden; }  /* two players: the scores are drawn in the middle of the court, one facing each end */
 
 /* upright phone: the scores have the top corners, so pause (and sound and theme, on the pause and result screens) sit between them */
 @media (max-width: 899.98px) and (orientation: portrait), (max-width: 559.98px) {
   .app:not([data-screen="title"]) .corner { right: auto; left: 50%; transform: translateX(-50%); top: calc(11px + env(safe-area-inset-top, 0px)); }
 }
+@media (min-width: 600px) and (max-width: 899.98px) and (orientation: portrait) { .app { max-width: 860px; } }
 
 /* ---------- desktop, and a phone held sideways (how it sits in a controller): the court fills the window and
    the scores sit either side of it ---------- */
@@ -463,6 +465,18 @@ const DIGITS = [
   'M20 0H36A17 17 0 0 1 53 17V24A17 17 0 0 1 36 41H20A17 17 0 0 1 3 24V17A17 17 0 0 1 20 0ZM18 41H38A18 18 0 0 1 56 59V66A18 18 0 0 1 38 84H18A18 18 0 0 1 0 66V59A18 18 0 0 1 18 41Z',
   'M0 64V66A18 18 0 0 0 18 84H38A18 18 0 0 0 56 66V18A18 18 0 0 0 38 0H18A18 18 0 0 0 0 18V28A18 18 0 0 0 18 46H56'
 ];
+const DIGIT_PATHS = typeof Path2D === 'function' ? DIGITS.map(d => new Path2D(d)) : null;
+function courtNumber(text, x, y, h, turned, color) {   // a score drawn on the court in the same rounded digits; `turned` faces it the other way
+  if (!DIGIT_PATHS) return;
+  const k = h / 84, gap = 20, w = text.length * 56 + (text.length - 1) * gap;
+  ctx.save(); ctx.translate(x, y); if (turned) ctx.rotate(Math.PI); ctx.scale(k, k); ctx.translate(-w / 2, -42);
+  ctx.strokeStyle = color; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash([]);
+  for (const c of text) { ctx.stroke(DIGIT_PATHS[+c]); ctx.translate(56 + gap, 0); }
+  ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-w / 2 - gap - 15, 112); ctx.lineTo(-w / 2 - gap + 15, 112); ctx.stroke();   // a short bar marks its foot, so a 6 seen from the far end is not taken for a 9
+  ctx.restore();
+}
+const mid = { s: [0, 0], t: [-9, -9] };       // the two-player scores on the court: what is showing, and when each last changed
+function facing() { return game.mode === 2 && TOUCH && !padIn.on; }   // two people at opposite ends of one phone or tablet
 function setNumber(el, text) {                // the drawing is for the eye; the label carries the number for a screen reader
   el.setAttribute('aria-label', text);
   el.innerHTML = [...text].map(c => `<svg class="num" viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="${DIGITS[+c]}"/></svg>`).join('');
@@ -489,7 +503,7 @@ function hud() {                              // scores and menu text; only touc
     if (live) appEl.setAttribute('data-live', ''); else appEl.removeAttribute('data-live');
   }
   if (shown.mode !== game.mode) {
-    shown.mode = game.mode;
+    shown.mode = game.mode; appEl.setAttribute('data-mode', game.mode);
     [...$('dots').children].forEach((d, i) => d.classList.toggle('on', ORDER[i] === game.mode));
   }
   for (const id in v) if (shown[id] !== v[id]) {
@@ -908,6 +922,14 @@ function draw(dt) {
     ctx.beginPath(); ctx.moveTo(-R * 0.93, 0); ctx.lineTo(R * 0.93, 0); ctx.stroke();
     ctx.setLineDash([]);
   }
+  if (game.mode === 2 && appEl.hasAttribute('data-live')) {   // two players: each score sits on its own side of the net, under the ball
+    const now = performance.now() / 1000, turn = facing();     // sharing a phone or tablet, the far one is turned to face its player
+    for (let i = 0; i < 2; i++) {
+      if (mid.s[i] !== game.s[i]) { mid.s[i] = game.s[i]; mid.t[i] = game.s[i] ? now : -9; }
+      const age = now - mid.t[i], pop = age < 0.5 ? 1 + 0.22 * Math.exp(-age * 9) : 1;     // a point makes it jump and brighten for a moment
+      courtNumber(String(game.s[i]), 0, (i === 0 ? 1 : -1) * R * 0.2, R * 0.2 * pop, i === 1 && turn, age < 0.5 ? WHITE : shade(0.42));
+    }
+  }
   if (wall) {                                  // the wall: the whole top of the ring, drawn as one long outline
     ctx.fillStyle = WHITE; roundSector(R - lw / 2, R + lw / 2, Math.PI - POST, TAU + POST, lw * 0.38); ctx.fill();
     ctx.fillStyle = BLACK; roundSector(R - lw / 2 + bw, R + lw / 2 - bw, Math.PI - POST + bw / R, TAU + POST - bw / R, Math.max(0, lw * 0.38 - bw)); ctx.fill();
@@ -1000,7 +1022,12 @@ function draw(dt) {
   const size = Math.max(13, R * 0.06);
   if (game.state === 'serve' && !game.auto && Math.floor(performance.now() / 800) % 2 === 0) {   // your ball: let it go when ready
     const how = (padIn.on ? 'Press A' : TOUCH ? 'Tap' : 'Press space') + ' to serve';
-    label(game.mode === 2 ? 'P' + (game.server + 1) + ', ' + how.toLowerCase().replace('press a', 'press A') : how, 0, R * 0.3, size * 0.85, false);
+    if (game.mode === 2) {                     // in the server's own half, and turned to face them when they sit opposite
+      const far = game.server === 1, turn = far && facing();
+      ctx.save(); if (turn) ctx.rotate(Math.PI);
+      label('P' + (game.server + 1) + ', ' + how.toLowerCase().replace('press a', 'press A'), 0, (far && !turn ? -1 : 1) * R * 0.5, size * 0.85, false);
+      ctx.restore();
+    } else label(how, 0, R * 0.3, size * 0.85, false);
   }
   const tAge = performance.now() / 1000 - toast.t;
   if (tAge >= 0 && tAge < 1.2) label(toast.text, 0, -R * 0.56, size * 0.7, false);
@@ -1049,21 +1076,21 @@ stage.addEventListener('pointerdown', e => {
 });
 // A finger does more than a mouse. On the title screen a sideways swipe changes the mode. With a ball to serve, the finger
 // can slide the arc to where it wants it from anywhere on the screen, and lifting it lets the ball go; a plain tap does the same.
-const finger = { id: null, x: 0, y: 0, serve: false, swipe: false };
+const fingers = new Map();                     // each finger down: where it landed and what it may do when it lifts
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch') TOUCH = true; }, true);
 appEl.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'touch' || e.target.closest('button')) { finger.id = null; return; }
-  finger.id = e.pointerId; finger.x = e.clientX; finger.y = e.clientY;
-  finger.serve = game.state === 'serve' && !game.auto; finger.swipe = game.state === 'idle';
+  if (e.pointerType !== 'touch' || e.target.closest('button')) return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, serve: game.state === 'serve' && !game.auto, swipe: game.state === 'idle' });
 });
 appEl.addEventListener('pointerup', e => {
-  if (e.pointerId !== finger.id) return;
-  finger.id = null;
-  const dx = e.clientX - finger.x, dy = e.clientY - finger.y;
-  if (finger.swipe && game.state === 'idle' && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.5) cycle(dx < 0 ? 1 : -1);
-  else if (finger.serve && game.state === 'serve' && !game.auto) primary();
+  const f = fingers.get(e.pointerId);
+  if (!f) return;
+  fingers.delete(e.pointerId);
+  const dx = e.clientX - f.x, dy = e.clientY - f.y;
+  if (f.swipe && game.state === 'idle' && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.5) cycle(dx < 0 ? 1 : -1);
+  else if (f.serve && game.state === 'serve' && !game.auto) primary(game.mode === 2 ? (courtXY(e)[1] < 0 ? 1 : 0) : undefined);   // two players: only a finger at the server's end serves
 });
-appEl.addEventListener('pointercancel', () => { finger.id = null; });
+appEl.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); });
 // A held finger must only steer. Phones otherwise answer a long press with a magnifier lens, a text selection or a menu,
 // and a pinch or a double tap with a zoom; none of that belongs in a game. Buttons keep their normal tap.
 document.addEventListener('touchstart', e => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
