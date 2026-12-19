@@ -30,19 +30,14 @@
    Light is dark ink on sage paper; dark is the same drawing in sage on near-black green. Two accents
    in both: a construction-orange ball and a soft lime Play button. The game screen is only the court, the two scores and a pause button; everything
    else (the name, the modes, sound, light and dark) lives on a menu card that shows whenever no game is on. */
-:root { --page: #c4c6af; --grid: transparent; }
-[data-theme="dark"] { --page: #222221; --grid: #313130; }      /* dark: charcoal, ruled with a fine grid */
+:root { --page: #c4c6af; }
+[data-theme="dark"] { --page: #222221; }      /* dark: plain charcoal */
 
 * { box-sizing: border-box; }
 html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { width: 0; height: 0; display: none; }
 
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--page); overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
-/* the grid is on the page itself and everything above it is see-through, so it runs unbroken under the court */
-body {
-  --cell: clamp(16px, 2.2vmin, 24px);
-  background: linear-gradient(var(--grid) 1px, transparent 1px) center / var(--cell) var(--cell), linear-gradient(90deg, var(--grid) 1px, transparent 1px) center / var(--cell) var(--cell), var(--page);
-}
 body {
   font-family: 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;      /* a technical data face for every label and readout */
   font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
@@ -894,7 +889,7 @@ function guide(g) {
 function draw(dt) {
   // wipe clean every frame: flat drawing, no trails
   ctx.shadowBlur = 0; ctx.globalAlpha = 1;
-  ctx.clearRect(0, 0, S, S);              // see-through, so the page's colour (and its grid, in the dark) shows under the court
+  ctx.clearRect(0, 0, S, S);              // see-through: the page's own colour shows under the court
   ctx.save(); ctx.translate(cx, cy);
   ctx.lineCap = 'butt'; ctx.setLineDash([]);
   const solo = run(), wall = game.mode === 3, thin = Math.max(1.5, R * 0.007);
