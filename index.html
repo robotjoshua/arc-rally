@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ARC.RALLY">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#222221">
 <title>ARC.RALLY</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
@@ -31,7 +31,7 @@
    in both: a construction-orange ball and a soft lime Play button. The game screen is only the court, the two scores and a pause button; everything
    else (the name, the modes, sound, light and dark) lives on a menu card that shows whenever no game is on. */
 :root { --page: #c4c6af; --grid: transparent; }
-[data-theme="dark"] { --page: #000; --grid: #1c1c1b; }      /* dark: black, ruled with a fine grid */
+[data-theme="dark"] { --page: #222221; --grid: #313130; }      /* dark: charcoal, ruled with a fine grid */
 
 * { box-sizing: border-box; }
 html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
@@ -53,7 +53,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 /* ---------- phone: the court sits in the exact middle of the screen, and the scores are laid over the top edge.
    Nothing is in the flow but the court, so nothing can push it around. ---------- */
 .app {
-  --bg: #000; --fg: #ecece6; --g3: #96968f; --g4: #b9b9b2;      /* dark: white lines on black */
+  --bg: #222221; --fg: #ecece6; --g3: #a2a29b; --g4: #c0c0b9;      /* dark: white lines on charcoal */
   --panel: #586050; --on-panel: #f4f5e8; --soft-panel: #dfe1cf; --accent: #ade57a; --on-accent: #10291f; --ball: #ff6a00;
   position: relative; overflow: hidden;
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
@@ -304,7 +304,7 @@ const wrap = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Mat
 
 const root = document.documentElement;
 let light = root.getAttribute('data-theme') === 'light';     // the two themes differ only in which colour is paper and which is ink
-const PAPER = [196, 198, 175], INK = [16, 41, 31], NIGHT = [0, 0, 0], SAGE = [236, 236, 230], ACCENT = 'rgb(255,106,0)';   // the ball: construction orange
+const PAPER = [196, 198, 175], INK = [16, 41, 31], NIGHT = [34, 34, 33], SAGE = [236, 236, 230], ACCENT = 'rgb(255,106,0)';   // the ball: construction orange
 // The court is drawn in shades between the screen's colour and the line colour: shade(0) is the screen, shade(1) a full-strength line.
 let BLACK, WHITE, MID, DIM;
 function shade(t) {
@@ -454,7 +454,7 @@ function toggleTheme() {
 function paintChrome() {                        // the sound button shows what is set; the phone's status bar takes the screen's colour
   $('sound').setAttribute('aria-pressed', String(soundOn));
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = light ? '#c4c6af' : '#000000';
+  if (m) m.content = light ? '#c4c6af' : '#222221';
 }
 const shown = {};
 // The score digits, drawn as single rounded strokes on a 56 by 84 grid.
@@ -929,16 +929,15 @@ function draw(dt) {
 
   if (!solo && game.state !== 'idle') {        // net across the middle
     ctx.strokeStyle = MID; ctx.lineWidth = Math.max(1.5, R * 0.007); ctx.setLineDash([R * 0.045, R * 0.045]);
-    const reach = game.mode === 2 && appEl.hasAttribute('data-live') ? 0.54 : 0.93;   // two players: the ends of the net make room for the scores
-    ctx.beginPath(); ctx.moveTo(-R * reach, 0); ctx.lineTo(R * reach, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-R * 0.93, 0); ctx.lineTo(R * 0.93, 0); ctx.stroke();
     ctx.setLineDash([]);
   }
-  if (game.mode === 2 && appEl.hasAttribute('data-live')) {   // two players: one score in the middle of each side, by the posts: P1 on the left, P2 on the right
+  if (game.mode === 2 && appEl.hasAttribute('data-live')) {   // two players: one score at each side, outside the ring and just past the post on its player's half: P1 left, P2 right
     const now = performance.now() / 1000, turn = facing();     // sharing a phone or tablet, the far one is turned to face its player
     for (let i = 0; i < 2; i++) {
       if (mid.s[i] !== game.s[i]) { mid.s[i] = game.s[i]; mid.t[i] = game.s[i] ? now : -9; }
-      const age = now - mid.t[i], pop = age < 0.5 ? 1 + 0.22 * Math.exp(-age * 9) : 1;     // a point makes it jump and brighten for a moment
-      courtNumber(String(game.s[i]), (i === 0 ? -1 : 1) * R * 0.72, 0, R * 0.17 * pop, i === 1 && turn, age < 0.5 ? WHITE : shade(0.62));
+      const age = now - mid.t[i], pop = age < 0.5 ? 1 + 0.12 * Math.exp(-age * 9) : 1;     // a point makes it jump and brighten for a moment
+      courtNumber(String(game.s[i]), (i === 0 ? -1 : 1) * R * 1.1, (i === 0 ? 1 : -1) * R * 0.25, R * 0.17 * pop, i === 1 && turn, WHITE);   // clear of the post, which would read as a nought beside it
     }
   }
   if (wall) {                                  // the wall: the whole top of the ring, drawn as one long outline
