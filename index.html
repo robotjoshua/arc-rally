@@ -927,12 +927,12 @@ function draw(dt) {
     ctx.beginPath(); ctx.moveTo(-R * 0.93, 0); ctx.lineTo(R * 0.93, 0); ctx.stroke();
     ctx.setLineDash([]);
   }
-  if (game.mode === 2 && appEl.hasAttribute('data-live')) {   // two players: one score at each side, outside the ring and just past the post on its player's half: P1 left, P2 right
+  if (game.mode === 2 && appEl.hasAttribute('data-live')) {   // two players: the scores sit in opposite corners outside the ring, each at its own player's end: P1 bottom left, P2 top right
     const now = performance.now() / 1000, turn = facing();     // sharing a phone or tablet, the far one is turned to face its player
     for (let i = 0; i < 2; i++) {
       if (mid.s[i] !== game.s[i]) { mid.s[i] = game.s[i]; mid.t[i] = game.s[i] ? now : -9; }
       const age = now - mid.t[i], pop = age < 0.5 ? 1 + 0.12 * Math.exp(-age * 9) : 1;     // a point makes it jump and brighten for a moment
-      courtNumber(String(game.s[i]), (i === 0 ? -1 : 1) * R * 1.1, (i === 0 ? 1 : -1) * R * 0.25, R * 0.17 * pop, i === 1 && turn, WHITE);   // clear of the post, which would read as a nought beside it
+      courtNumber(String(game.s[i]), (i === 0 ? -1 : 1) * R * 0.98, (i === 0 ? 1 : -1) * R * 0.9, R * 0.2 * pop, i === 1 && turn, WHITE);
     }
   }
   if (wall) {                                  // the wall: the whole top of the ring, drawn as one long outline
