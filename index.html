@@ -895,12 +895,6 @@ function draw(dt) {
   const solo = run(), wall = game.mode === 3, thin = Math.max(1.5, R * 0.007);
   const lw = PT * R, bw = Math.max(2.5, R * 0.012), pw = arcW();
 
-  if (!light) {                                // the dark screen frames the court with four corner marks
-    const e = S / 2 - Math.max(5, R * 0.03), arm = R * 0.11;
-    ctx.strokeStyle = DIM; ctx.lineWidth = thin; ctx.beginPath();
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) { ctx.moveTo(sx * (e - arm), sy * e); ctx.lineTo(sx * e, sy * e); ctx.lineTo(sx * e, sy * (e - arm)); }
-    ctx.stroke();
-  }
   // ring
   ctx.strokeStyle = DIM; ctx.lineWidth = thin;
   ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
@@ -1131,6 +1125,22 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// A phone can go on showing an old copy of the page for a while after it changes. Whenever the title screen is up, ask
+// the server for the page as it is now and, if that is a newer build than this one, load it. The number goes up with every change.
+const BUILD = 12;
+function checkBuild() {
+  if (!/^https?:$/.test(location.protocol) || game.state !== 'idle') return;
+  fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+    const m = /const BUILD = (\d+);/.exec(t);
+    let tried = 0; try { tried = +sessionStorage.getItem('arcrally-build') || 0; } catch (e) {}
+    if (!m || +m[1] <= BUILD || +m[1] === tried || game.state !== 'idle') return;      // never twice for the same build, never mid-game
+    try { sessionStorage.setItem('arcrally-build', m[1]); } catch (e) {}
+    location.replace(location.pathname + '?v=' + m[1]);
+  }).catch(() => {});
+}
+checkBuild();
+addEventListener('pageshow', e => { if (e.persisted) checkBuild(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 window.__arc = { orb, game, ball, pads, advance, draw, hud, newGame, launch, setMode, pollPads, padIn, predict, trace, served, keys, T };
 })();
 </script>
