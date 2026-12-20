@@ -286,7 +286,7 @@ const KICK = 0.3;           // how far a corner hit throws the bounce off line, 
 const SPIN_KICK = 7;        // turning speed a full corner hit adds, radians a second
 const W_MAX = 10, TUMBLE = 1; // fastest it turns, and the slow turn it settles to
 const BEND = 0.055;         // how much its turning bends its path
-const KEY_SPEED = 3.2, PTR_SPEED = 10;
+const KEY_SPEED = 3.2, PTR_SPEED = 10, TAP_SPEED = 3.4;   // TAP_SPEED: how fast an arc travels to a tap away from it; under a finger it keeps up at PTR_SPEED
 const T = { cpuSpeed: 1.52, smooth: 0.093, errBase: 0.093, errGain: 0.245, react: 0.245 };   // CPU tuning
 const STEP = 1 / 240;
 let TOUCH = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);   // whether the hints talk about fingers or keys: a guess at first, then whichever was used last
@@ -751,7 +751,12 @@ function stepPads(h) {
     } else {
       const k = game.state === 'idle' ? 0 : keyDir(i) || padIn.v[i];   // on the title screen left and right pick the mode instead
       let smooth = 0.06, maxS = PTR_SPEED;
-      if (!k && padIn.aim[i] !== null) {          // the stick points at the ring; a push toward the far half mirrors back into yours
+      if (k) p.glide = false;
+      else if (p.glide && p.target !== null) {    // a tap to one side: the arc travels over at an easy pace, then keeps up with the finger once it is under it
+        if (Math.abs(p.a - p.target) < 0.04) p.glide = false; else { smooth = 0.12; maxS = TAP_SPEED; }
+      }
+      if (!k && padIn.aim[i] !== null) {
+        p.glide = false;          // the stick points at the ring; a push toward the far half mirrors back into yours
         let d = wrap(padIn.aim[i] - p.base);
         if (Math.abs(d) > HALF) d = Math.sign(d) * (Math.PI - Math.abs(d));
         p.target = clamp(d, -limit(), limit());
@@ -1074,6 +1079,7 @@ function courtXY(e) {                          // pointer position in court pixe
 function pointer(e) {
   const [dx, dy] = courtXY(e);
   const p = pads[game.mode === 2 && dy < 0 ? 1 : 0];
+  if (e.type === 'pointerdown' && e.pointerType === 'touch') p.glide = true;   // a finger landing somewhere new: glide there, do not jump
   p.target = clamp(p.dir * Math.asin(clamp(dx / R, -1, 1)), -limit(), limit());         // arc follows the pointer across
 }
 stage.addEventListener('pointermove', pointer);
@@ -1136,7 +1142,7 @@ requestAnimationFrame(frame);
 
 // A phone can go on showing an old copy of the page for a while after it changes. Whenever the title screen is up, ask
 // the server for the page as it is now and, if that is a newer build than this one, load it. The number goes up with every change.
-const BUILD = 13;
+const BUILD = 14;
 function checkBuild() {
   if (!/^https?:$/.test(location.protocol) || game.state !== 'idle') return;
   fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
