@@ -755,7 +755,7 @@ function stepPads(h) {
       else if (p.glide && p.target !== null) {    // a tap to one side: the arc travels over at an easy pace, then keeps up with the finger once it is under it
         if (Math.abs(p.a - p.target) < 0.04) p.glide = false; else { smooth = 0.09; maxS = TAP_SPEED; }
       }
-      if (!k && padIn.aim[i] !== null) {
+      if (!k && padIn.aim[i] !== null && game.state !== 'idle') {
         p.glide = false;          // the stick points at the ring; a push toward the far half mirrors back into yours
         let d = wrap(padIn.aim[i] - p.base);
         if (Math.abs(d) > HALF) d = Math.sign(d) * (Math.PI - Math.abs(d));
@@ -1077,6 +1077,7 @@ function courtXY(e) {                          // pointer position in court pixe
   return [x * S / 2, y * S / 2];
 }
 function pointer(e) {
+  if (game.state === 'idle') return;           // on the title screen the arcs stay home: a swipe there changes the mode, it does not steer
   const [dx, dy] = courtXY(e);
   const p = pads[game.mode === 2 && dy < 0 ? 1 : 0];
   if (e.type === 'pointerdown' && e.pointerType === 'touch') p.glide = true;   // a finger landing somewhere new: glide there, do not jump
@@ -1152,7 +1153,7 @@ requestAnimationFrame(frame);
 
 // A phone can go on showing an old copy of the page for a while after it changes. Whenever the title screen is up, ask
 // the server for the page as it is now and, if that is a newer build than this one, load it. The number goes up with every change.
-const BUILD = 17;
+const BUILD = 18;
 function checkBuild() {
   if (!/^https?:$/.test(location.protocol) || game.state !== 'idle') return;
   fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
