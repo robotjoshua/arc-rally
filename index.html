@@ -156,6 +156,17 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 }
 .link:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 9%, transparent); }
 .big { margin: calc(var(--u) * 1.8) 0 0; font-size: clamp(17px, calc(var(--u) * 3.8), 26px); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; text-indent: .1em; line-height: 1.1; color: var(--fg); white-space: nowrap; }
+.sub:empty { display: none; }
+/* the result: the final score in the court's own drawn digits, the loser's in grey */
+.final { margin-top: calc(var(--u) * 2.6); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 2.4); height: clamp(40px, calc(var(--u) * 13), 92px); color: var(--fg); }
+.final span { display: flex; gap: calc(var(--u) * 1.1); height: 100%; }
+.final .num { height: 100%; stroke-width: 12; }
+.final .lo { color: var(--g3); }
+.final i { width: calc(var(--u) * 3.2); height: clamp(2px, calc(var(--u) * .7), 5px); border-radius: 3px; background: var(--g3); }
+.app[data-screen="over"] .final { animation: land .5s cubic-bezier(.2, .9, .2, 1) .06s both; }
+@keyframes land { from { opacity: 0; transform: scale(1.5); } 60% { opacity: 1; transform: scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .app[data-screen="over"] .final { animation: none; } }
+.final + .big { margin-top: calc(var(--u) * 3.2); font-size: clamp(13px, calc(var(--u) * 2.9), 19px); letter-spacing: .14em; text-indent: .14em; }
 .sub { margin: calc(var(--u) * 1.2) 0 0; font-size: clamp(11px, calc(var(--u) * 2), 14px); font-weight: 500; text-transform: uppercase; letter-spacing: .12em; color: var(--g4); }
 
 /* one quiet line along the bottom says which keys or buttons work on this screen */
@@ -165,6 +176,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 }
 .app[data-live] .foot { visibility: hidden; }
 .app[data-screen="title"] .score { visibility: hidden; }      /* nothing to score yet */
+.app[data-screen="over"] .score { visibility: hidden; }       /* the result screen shows the final score itself, large */
 .app[data-mode="2"][data-live] .score, .app[data-mode="5"][data-live] .score { visibility: hidden; }  /* two players: the scores are drawn in the middle of the court, one facing each end */
 
 /* the scores have the top corners, so sound and theme, on the pause and result screens, sit between them */
@@ -238,6 +250,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
       </section>
       <section class="screen" data-for="over" aria-label="Result">
         <p class="cap" id="overMode">vs CPU</p>
+        <div class="final" id="overScore" role="img"></div>
         <p class="big" id="overHead">P1 wins</p>
         <p class="sub" id="overNote"></p>
         <button class="go" type="button" data-act="primary">Play again</button>
@@ -307,14 +320,14 @@ const wrap = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Mat
 
 const root = document.documentElement;
 let light = root.getAttribute('data-theme') === 'light';     // the two themes differ only in which colour is paper and which is ink
-const PAPER = [196, 198, 175], INK = [16, 41, 31], NIGHT = [34, 34, 33], SAGE = [236, 236, 230], ACCENT = 'rgb(255,106,0)';   // the ball: construction orange
+const PAPER = [196, 198, 175], INK = [16, 41, 31], NIGHT = [34, 34, 33], SAGE = [236, 236, 230], ACCENT = 'rgb(255,106,0)', LIME = 'rgb(173,229,122)', ON_LIME = 'rgb(16,41,31)';   // the ball: construction orange. Lime is the go colour: Play, your serve, the winning point
 // The court is drawn in shades between the screen's colour and the line colour: shade(0) is the screen, shade(1) a full-strength line.
-let BLACK, WHITE, MID, DIM;
+let BLACK, WHITE, MID, DIM, RING;
 function shade(t) {
   const a = light ? PAPER : NIGHT, b = light ? INK : SAGE;
   return 'rgb(' + a.map((c, i) => Math.round(c + (b[i] - c) * t)).join(',') + ')';
 }
-function palette() { BLACK = shade(0); WHITE = shade(1); MID = shade(0.55); DIM = shade(light ? 0.29 : 0.33); }
+function palette() { BLACK = shade(0); WHITE = shade(1); MID = shade(0.55); DIM = shade(light ? 0.29 : 0.33); RING = shade(light ? 0.36 : 0.43); }
 palette();
 const appEl = document.querySelector('.app');
 const stage = document.querySelector('.stage');
@@ -323,8 +336,8 @@ const tube = document.querySelector('.tube');
 /* ---------- state ---------- */
 // mode 0 = solo (top and bottom arcs move together as mirror images), 1 = vs CPU, 2 = two players,
 // 3 = wall (one arc; the top of the ring is solid), 4 = blocker (vs CPU, with a circle that comes and goes in
-// the middle). 0 and 3 are runs: count the hits, one miss ends it.
-const game = { mode: 1, state: 'idle', prev: 'idle', s: [0, 0], rally: 0, newBest: false, timer: 0, server: 0, auto: false, aim: 0, winner: -1, pred: null, overT: -9 };
+// the middle), 5 = blocker for two players. 0 and 3 are runs: count the hits, one miss ends it.
+const game = { mode: 1, state: 'idle', prev: 'idle', s: [0, 0], rally: 0, newBest: false, timer: 0, server: 0, auto: false, aim: 0, winner: -1, pred: null, overT: -9, pt: [-9, -9] };   // pt: when each side last scored
 const pads = [
   { base: HALF,  a: 0, va: 0, vel: 0, hitT: -9, dir: -1, target: null },   // bottom half, solid
   { base: -HALF, a: 0, va: 0, vel: 0, hitT: -9, dir: 1, target: null }     // top half, hollow
@@ -332,6 +345,9 @@ const pads = [
 const ball = { x: 0, y: 0, vx: 0, vy: 0, speed: 0, spin: 0, rot: 0, w: 0, out: false, outSide: 0, trail: [], sqT: -9, sqA: 0 };   // sqT, sqA: when and which way it was last squashed
 const cpu = { aim: 0, err: 0, wait: 0, serveAt: 0 };
 const fx = [];
+const tail = [];                              // where the ball has just been, oldest first: [x, y, time]
+// The title screen plays itself: a quiet rally behind the menu, both arcs on their own. Not when the device asks for less motion.
+const demo = { on: !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), wait: 0.6, aim: [0, 0], pred: null };
 const keys = {};
 const toast = { text: '', t: -9 };
 let clock = 0;
@@ -371,23 +387,38 @@ function resize() {
 }
 
 /* ---------- sound ---------- */
-let ac = null, soundOn = true;
+let ac = null, bus = null, soundOn = true, quiet = false;   // quiet: the title screen's own rally makes no sound
 try { soundOn = localStorage.getItem('arcrally-sound') !== 'off'; } catch (e) {}
-function beep(f, d, type, sweep, vol) {
-  if (!soundOn) return;
+// One soft note: a quick rise, a long fall, through a filter that takes the edge off. `at` delays it, for two notes in a row.
+function beep(f, d, type, sweep, vol, at) {
+  if (!soundOn || quiet) return;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     if (ac.state !== 'running') { ac.resume(); return; }      // still locked (see unlockAudio): skip it, or it would all play at once later
-    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
-    o.type = type || 'square';
+    if (!bus) { bus = ac.createBiquadFilter(); bus.type = 'lowpass'; bus.frequency.value = 2400; bus.Q.value = 0.5; bus.connect(ac.destination); }
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + (at || 0), v = vol || 0.12;
+    o.type = type || 'triangle';
     o.frequency.setValueAtTime(f, t);
     if (sweep) o.frequency.exponentialRampToValueAtTime(f * sweep, t + d);
-    g.gain.setValueAtTime(vol || 0.05, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(v, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g); g.connect(ac.destination);
-    o.start(t); o.stop(t + d + 0.02);
+    o.connect(g); g.connect(bus);
+    o.start(t); o.stop(t + d + 0.03);
   } catch (e) {}
 }
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];    // the hit's note climbs this scale as the rally speeds up
+const tune = (notes, gap, d, vol) => notes.forEach((f, i) => beep(f, d || 0.22, 'triangle', 0, vol || 0.12, i * (gap || 0.09)));
+const SND = {
+  start: () => tune([330, 495]),
+  serve: () => beep(495, 0.14),
+  knock: f => beep(f || 165, 0.12, 'sine', 0.8, 0.16),          // a post, the wall, the block
+  tick: () => beep(1320, 0.05, 'sine', 0, 0.035),                // a corner caught it
+  up: () => tune([392, 523], 0.08, 0.2),                          // a point
+  down: () => beep(196, 0.34, 'sine', 0.5, 0.18),                // a point lost, a run ended
+  win: () => tune([392, 494, 587, 784], 0.1, 0.34),
+  lose: () => tune([392, 330, 262], 0.13, 0.34)
+};
 
 /* ---------- flow ---------- */
 const HOLD = RHIT - 0.035;                    // where a held ball sits, just inside the arc
@@ -395,7 +426,7 @@ function serve(who) {                         // the server holds the ball on th
   game.server = run() ? 0 : who;
   game.auto = vsCpu() && who === 1;   // only the CPU serves on a clock
   game.timer = game.auto ? rand(1.2, 1.8) : 0;
-  ball.speed = BASE; ball.spin = 0; ball.w = 0; ball.out = false; ball.vx = ball.vy = 0; ball.trail = [];
+  ball.speed = BASE; ball.spin = 0; ball.w = 0; ball.out = false; ball.vx = ball.vy = 0; ball.trail = []; tail.length = 0;
   game.aim = 0; game.rally = 0; game.state = 'serve'; game.pred = null; orbReset();
   cpu.aim = rand(-0.7, 0.7); cpu.err = rand(-0.04, 0.04); cpu.wait = 0; cpu.serveAt = rand(-0.8, 0.8);
   holdBall();
@@ -423,32 +454,53 @@ function launch() {
   ball.trail = [[ball.x, ball.y]]; p.hitT = clock;
   game.state = 'play';
   if (game.server === 0) cpu.wait = T.react;
-  beep(780, 0.05);
+  SND.serve();
+}
+function demoServe() {                         // the title screen's rally: a ball leaves one of the arcs, no game around it
+  game.server = run() || Math.random() < 0.5 ? 0 : 1;
+  const p = pads[game.server];
+  game.aim = clamp(rand(-0.3, 0.3), (p.a - HALF + SAFE) / 2, (p.a + HALF - SAFE) / 2);
+  Object.assign(ball, served()); ball.out = false; tail.length = 0;
+  demo.aim = [rand(-1, 1), rand(-1, 1)]; p.hitT = clock;
+}
+function demoTarget(i) {                      // where arc i wants to be: under the ball if it is coming its way, home if not
+  const pr = demo.pred, lim = limit();
+  if (!pr) return ball.speed > 0 ? pads[i].a : 0;
+  const side = Math.sin(pr.ang) > 0 ? 0 : 1, off = demo.aim[side] * PW * 0.6;
+  if (game.mode === 0) return clamp(side === 0 ? wrap(pr.ang - HALF) + off : -(wrap(pr.ang + HALF) + off), -lim, lim);   // solo: the bottom arc leads, the top mirrors it
+  return i === side ? clamp(wrap(pr.ang - pads[i].base) + off, -lim, lim) : 0;
+}
+function stepDemo(h) {
+  if (!demo.on) return;
+  if (ball.speed === 0) { demo.wait -= h; if (demo.wait <= 0) demoServe(); return; }
+  quiet = true; stepBall(h); quiet = false;
+  if (game.rally) { game.rally = 0; demo.aim = [rand(-1, 1), rand(-1, 1)]; }     // nothing is being counted; each hit picks a new place to hit from
+  if (ball.speed > BASE * 1.25) ball.speed = BASE * 1.25;                          // it stays an easy rally
 }
 function newGame() {
-  game.s = [0, 0]; game.winner = -1; game.newBest = false;
+  game.s = [0, 0]; game.winner = -1; game.newBest = false; game.pt = [-9, -9];
   serve(0);                                   // you serve first; after that the serve changes hands every point
-  beep(660, 0.08, 'square', 1.5);
+  SND.start();
   keepAwake();
 }
 function toIdle() {
   game.s = [0, 0]; game.winner = -1; game.rally = 0; game.newBest = false; game.state = 'idle'; game.pred = null;
-  ball.speed = 0; fx.length = 0; orbReset();
+  ball.speed = 0; fx.length = 0; tail.length = 0; orbReset(); demo.wait = 0.5; demo.pred = null;
   pads[0].target = 0; pads[1].target = 0;      // the arcs glide home
 }
 function setMode(m) {
   if (m !== game.mode) pads.forEach(p => { p.vel = 0; });
   game.mode = m;
   try { localStorage.setItem('arcrally-mode', String(m)); } catch (e) {}
-  $('tag1').textContent = ['Rally', 'P1', 'P1', 'Rally', 'P1'][m];
-  $('tag2').textContent = ['Best', 'CPU', 'P2', 'Best', 'CPU'][m];
+  $('tag1').textContent = ['Rally', 'P1', 'P1', 'Rally', 'P1', 'P1'][m];
+  $('tag2').textContent = ['Best', 'CPU', 'P2', 'Best', 'CPU', 'P2'][m];
   toIdle();
 }
 const cycle = d => setMode(ORDER[(ORDER.indexOf(game.mode) + d + ORDER.length) % ORDER.length]);   // the next or previous mode in the list
 function toggleSound() {
   soundOn = !soundOn;
   try { localStorage.setItem('arcrally-sound', soundOn ? 'on' : 'off'); } catch (e) {}
-  paintChrome(); if (soundOn) beep(660, 0.06);
+  paintChrome(); if (soundOn) SND.serve();
 }
 function toggleTheme() {
   const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
@@ -491,20 +543,27 @@ function setNumber(el, text) {                // the drawing is for the eye; the
   el.setAttribute('aria-label', text);
   el.innerHTML = [...text].map(c => `<svg class="num" viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="${DIGITS[+c]}"/></svg>`).join('');
 }
+const numSvg = c => `<svg class="num" viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="${DIGITS[+c]}"/></svg>`;
+function setFinal(el, text) {                 // the result's big number: 'a-b' for a match, the winner's side in full ink, or one number for a run
+  const [a, b] = text.split('-'), part = (t, lo) => `<span${lo ? ' class="lo"' : ''}>${[...t].map(numSvg).join('')}</span>`;
+  el.setAttribute('aria-label', b === undefined ? a : a + ' to ' + b);
+  el.innerHTML = b === undefined ? part(a) : part(a, +a < +b) + '<i></i>' + part(b, +b < +a);
+}
 function hud() {                              // scores and menu text; only touches the page when a value changes
   const solo = run(), st = game.state;
   // the result screen stays away for a moment after the last point, so the miss can be seen
   const live = st === 'play' || st === 'serve' || (st === 'over' && clock - game.overT < 0.9);
   const screen = live ? '' : st === 'paused' ? 'pause' : st === 'over' ? 'over' : 'title';
   const input = padIn.on ? 'pad' : TOUCH ? 'touch' : 'keys';
-  const lo = Math.min(game.s[0], game.s[1]), hi = Math.max(game.s[0], game.s[1]), name = MODES[game.mode][0];
+  const name = MODES[game.mode][0];
   const v = {
     s1: String(solo ? game.rally : game.s[0]),
     s2: String(solo ? Math.max(bestNow(), game.rally) : game.s[1]),
     modeName: name, pauseMode: name, overMode: name,
     modeNote: '0' + (ORDER.indexOf(game.mode) + 1) + '/0' + ORDER.length + ' \u00B7 ' + (game.mode === 2 ? TWO[input] : MODES[game.mode][1]),
     overHead: solo ? (game.newBest ? 'New best' : 'Run over') : (vsCpu() && game.winner === 1 ? 'CPU' : 'P' + (game.winner + 1)) + ' wins',
-    overNote: solo ? game.rally + (game.rally === 1 ? ' hit' : ' hits') + (game.newBest ? '' : ' \u00B7 best ' + bestNow()) : hi + ' \u2013 ' + lo,
+    overScore: solo ? String(game.rally) : game.s[0] + '-' + game.s[1],
+    overNote: solo && !game.newBest ? 'Best ' + bestNow() : '',
     // browsers stop passing controller input to a page that is not in front; say how to get it back
     foot: padIn.ever && !padIn.on && !document.hasFocus() ? 'Click the game to use the controller' : FOOT[screen || 'title'][input]
   };
@@ -518,16 +577,17 @@ function hud() {                              // scores and menu text; only touc
   }
   for (const id in v) if (shown[id] !== v[id]) {
     const el = $(id), first = shown[id] === undefined, number = id === 's1' || id === 's2';
-    shown[id] = v[id]; if (number) setNumber(el, v[id]); else el.textContent = v[id];
+    shown[id] = v[id]; if (number) setNumber(el, v[id]); else if (id === 'overScore') setFinal(el, v[id]); else el.textContent = v[id];
     if (!first && number && v[id] !== '0' && el.animate)
-      el.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      el.animate([{ transform: 'scale(1.7)', opacity: 0.3 }, { transform: 'scale(.93)', opacity: 1, offset: 0.5 }, { transform: 'scale(1)' }], { duration: 460, easing: 'cubic-bezier(.3,0,.2,1)' });   // it lands heavily
   }
 }
 function point(winner) {
-  game.s[winner]++;
-  fx.push({ kind: 'goal', side: 1 - winner, t: clock });
-  beep(110, 0.45, 'sawtooth', 0.5, 0.07);
-  if (game.s[winner] >= WIN) { game.winner = winner; game.state = 'over'; game.overT = clock; game.pred = null; }
+  const won = ++game.s[winner] >= WIN, cpuGot = vsCpu() && winner === 1;
+  game.pt[winner] = clock;
+  fx.push({ kind: 'sweep', from: winner, t: clock, win: won && !cpuGot });   // a line runs round the ring from the scorer's end
+  if (won) (cpuGot ? SND.lose : SND.win)(); else (cpuGot ? SND.down : SND.up)();
+  if (won) { game.winner = winner; game.state = 'over'; game.overT = clock; game.pred = null; }
   else serve(1 - game.server);
 }
 function endRun() {                           // solo and wall: one miss ends the run
@@ -537,7 +597,7 @@ function endRun() {                           // solo and wall: one miss ends th
     try { localStorage.setItem('arcrally-best-' + game.mode, String(game.rally)); } catch (e) {}
   }
   fx.push({ kind: 'goal', side: ball.outSide, t: clock });
-  beep(110, 0.45, 'sawtooth', 0.5, 0.07);
+  if (game.newBest) { fx.push({ kind: 'sweep', from: 0, t: clock, win: true }); SND.win(); } else SND.down();
   game.state = 'over'; game.overT = clock; game.pred = null;
 }
 function primary(from) {                      // from: which controller pressed it, when two are in play
@@ -651,10 +711,10 @@ function orbReset() { orb.phase = 'off'; orb.t = rand(1.6, 3.2); }
 function stepOrb(h) {
   orb.t -= h;
   if (orb.t > 0) return;
-  if (orb.phase === 'off') { orb.phase = 'warn'; orb.t = ORB_WARN; beep(330, 0.05, 'sine'); }
+  if (orb.phase === 'off') { orb.phase = 'warn'; orb.t = ORB_WARN; beep(330, 0.09, 'sine', 0, 0.07); }
   else if (orb.phase === 'warn') {
     if (Math.hypot(ball.x, ball.y) < ORB + 0.14) { orb.t = 0.04; return; }   // never closes on top of the ball
-    orb.phase = 'on'; orb.t = rand(4, 6.5); beep(440, 0.05, 'sine');
+    orb.phase = 'on'; orb.t = rand(4, 6.5); beep(440, 0.12, 'sine', 0, 0.08);
   } else { orb.phase = 'off'; orb.t = rand(3, 5.5); }
 }
 function hitOrb(q) {                           // bounces a ball (or a copy of it) off the blocker; true if it did
@@ -740,7 +800,8 @@ function stepPads(h) {
       continue;
     }
     if (i === 1 && game.mode === 3) { p.va = 0; continue; }   // wall: there is no top arc
-    if (vsCpu() && i === 1) {
+    if (game.state === 'idle') damp(p, demo.on ? demoTarget(i) : 0, 0.15, 3.4, h);   // the title screen's rally, or simply home
+    else if (vsCpu() && i === 1) {
       let target = 0;
       const pr = game.pred;
       if (game.state === 'serve' && game.server === 1) target = cpu.serveAt;   // picks a spot to serve from
@@ -775,8 +836,11 @@ function stepBall(h) {
   const b = ball, solo = run();
   fly(b, h);
   const r = Math.hypot(b.x, b.y);
-  if (b.out) { if (r > 1.22) { if (solo) endRun(); else point(1 - b.outSide); } return; }
-  if (orbSolid() && hitOrb(b)) { orb.hitT = clock; b.sqT = clock; b.sqA = Math.atan2(b.y, b.x); beep(260, 0.06); if (Math.abs(b.w) > 3) beep(1040, 0.03); return; }
+  if (b.out) {
+    if (r > 1.22) { if (game.state === 'idle') { b.speed = 0; tail.length = 0; demo.wait = 0.7; } else if (solo) endRun(); else point(1 - b.outSide); }
+    return;
+  }
+  if (orbSolid() && hitOrb(b)) { orb.hitT = clock; b.sqT = clock; b.sqA = Math.atan2(b.y, b.x); SND.knock(220); if (Math.abs(b.w) > 3) SND.tick(); return; }
   if (b.x * b.vx + b.y * b.vy <= 0) return;
 
   const phi = Math.atan2(b.y, b.x), nx = Math.cos(phi), ny = Math.sin(phi);
@@ -788,9 +852,9 @@ function stepBall(h) {
   const mark = () => {
     b.trail.push([b.x, b.y]); fx.push({ kind: 'hit', ang: phi, t: clock });
     b.sqT = clock; b.sqA = phi;                // it squashes against whatever it struck
-    if (Math.abs(corner) > 0.5) beep(1040, 0.03);
+    if (Math.abs(corner) > 0.5) SND.tick();
   };
-  if (solid(phi)) { bounceOff(b, phi, corner, rc); mark(); beep(260, 0.06); return; }
+  if (solid(phi)) { bounceOff(b, phi, corner, rc); mark(); SND.knock(); return; }
 
   const kick = -(KICK * corner + 0.012 * b.w) * (solo ? 0.5 : 1);   // in a run, corners throw it half as far
   const land = drag => {                       // drag: how fast the arc is sliding past
@@ -813,7 +877,8 @@ function stepBall(h) {
     b.vx = Math.cos(out) * b.speed; b.vy = Math.sin(out) * b.speed;
     land(p.va); p.hitT = clock;
     game.rally++;
-    beep(side === 0 ? 520 : 390, 0.07, 'square', 1.6);
+    const note = SCALE[Math.round(clamp((b.speed - BASE) / ((solo ? MAXS_SOLO : MAXS) - BASE), 0, 1) * 7)];
+    beep((side === 0 ? 330 : 247.5) * Math.pow(2, note / 12), 0.17, 'triangle', 0, 0.13);   // each end has its own note, a fourth apart
     if (side === 0) {
       cpu.aim = rand(-0.7, 0.7);
       cpu.err = rand(-1, 1) * (T.errBase + T.errGain * (b.speed - BASE) / (MAXS - BASE));
@@ -833,7 +898,14 @@ function advance(dt) {
       holdBall(); serveAim(h);
       if (game.auto) { game.timer -= h; if (game.timer <= 0) launch(); }
     } else if (game.state === 'play') { if (blocker()) stepOrb(h); stepBall(h); }
+    else if (game.state === 'idle') stepDemo(h);
+    if (ball.speed > 0 && (game.state === 'play' || game.state === 'idle')) {     // the trail: longer the faster the ball
+      const n = tail.length, keep = 0.10 + 0.12 * clamp((ball.speed - BASE) / (MAXS - BASE), 0, 1);
+      if (!n || Math.hypot(ball.x - tail[n - 1][0], ball.y - tail[n - 1][1]) > 0.012) tail.push([ball.x, ball.y, clock]);
+      while (tail.length && clock - tail[0][2] > keep) tail.shift();
+    }
   }
+  demo.pred = game.state === 'idle' && demo.on && ball.speed > 0 && !ball.out ? predict() : null;
   game.pred = (vsCpu() && game.state === 'play' && !ball.out) ? predict() : null;   // where the ball is heading, for the CPU
   for (let i = fx.length - 1; i >= 0; i--) if (clock - fx[i].t > 1) fx.splice(i, 1);
 }
@@ -870,10 +942,13 @@ function label(text, x, y, size, framed, color) {
   text = text.toUpperCase();                   // court notices are set like the rest: small capitals in the data face
   setType(size * 0.86);
   const w = ctx.measureText(text).width, padX = size * 0.8, h = size * 2;
-  const block = framed;                        // the main label is a solid olive block with paper-coloured type
-  ctx.fillStyle = block ? shade(0.62) : BLACK;
-  if (block) roundBox(x - w / 2 - padX, y - h / 2, w + padX * 2, h, size * 0.45); else ctx.fillRect(x - w / 2 - padX, y - h / 2, w + padX * 2, h);
-  ctx.fillStyle = block ? BLACK : (color || WHITE);
+  const block = framed, lime = framed === 'lime';   // a block is solid with paper-coloured type; 'lime' makes it a chip like the Play button
+  ctx.fillStyle = lime ? LIME : block ? shade(0.62) : BLACK;
+  if (block) roundBox(x - w / 2 - padX, y - h / 2, w + padX * 2, h, size * 0.5); else ctx.fillRect(x - w / 2 - padX, y - h / 2, w + padX * 2, h);
+  if (lime && light && ctx.roundRect) {        // on paper the lime needs a dark edge
+    ctx.strokeStyle = WHITE; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x - w / 2 - padX, y - h / 2, w + padX * 2, h, size * 0.5); ctx.stroke();
+  }
+  ctx.fillStyle = lime ? ON_LIME : block ? BLACK : (color || WHITE);
   ctx.fillText(text, x + (('letterSpacing' in ctx) ? size * 0.06 : 0), y + size * 0.06);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   return w + padX * 2;
@@ -910,8 +985,9 @@ function draw(dt) {
   const solo = run(), wall = game.mode === 3, thin = Math.max(1.5, R * 0.007);
   const lw = PT * R, bw = Math.max(2.5, R * 0.012), pw = arcW();
 
-  // ring
-  ctx.strokeStyle = DIM; ctx.lineWidth = thin;
+  // ring: the heaviest of the court's quiet lines; the net is lighter than it, the arcs and posts stand out from both
+  const ringW = Math.max(2, R * 0.011), ringT = light ? 0.36 : 0.43;
+  ctx.strokeStyle = RING; ctx.lineWidth = ringW;
   ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
 
   // the rim keeps score: it lights up as points or hits land
@@ -926,13 +1002,42 @@ function draw(dt) {
     for (let side = 0; side < 2; side++) for (let k = 0; k < WIN; k++) {
       const off = (k - (WIN - 1) / 2) * 0.115;
       const a = side === 0 ? HALF - off : off - HALF;                // both fill from left to right
-      ctx.fillStyle = k < game.s[side] ? WHITE : DIM;         // one dot per point
-      ctx.beginPath(); ctx.arc(Math.cos(a) * R * 1.095, Math.sin(a) * R * 1.095, R * 0.02, 0, TAU); ctx.fill();
+      const lit = k < game.s[side], won = lit && game.state === 'over' && game.winner === side && !(vsCpu() && side === 1);
+      const age = clock - game.pt[side], pop = lit && k === game.s[side] - 1 && age < 0.7 ? 1 + 1.1 * Math.exp(-age * 7) : 1;   // the newest one lands big
+      const x = Math.cos(a) * R * 1.095, y = Math.sin(a) * R * 1.095, rad = R * 0.02 * pop;
+      if (won && light) { ctx.fillStyle = WHITE; ctx.beginPath(); ctx.arc(x, y, rad + 1.4, 0, TAU); ctx.fill(); }   // on paper the lime needs a dark edge
+      ctx.fillStyle = won ? LIME : lit ? WHITE : DIM;         // one dot per point; the winner's row turns lime
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, TAU); ctx.fill();
     }
   }
 
+  // a point: a line runs round the ring both ways from the scorer's end, thinning as it goes; lime when it wins the game
+  for (const f of fx) {
+    if (f.kind !== 'sweep') continue;
+    const age = (clock - f.t) / 0.75; if (age > 1) continue;
+    const c = f.from === 0 ? HALF : -HALF, e = 1 - (1 - age) * (1 - age), front = Math.PI * e, back = Math.max(0, front - 1.1 * (1 - age * 0.5));
+    const w = ringW * (f.win ? 4.2 : 3) * (1 - age) + ringW;
+    for (const d of [1, -1]) {
+      const a0 = c + d * back, a1 = c + d * front;
+      ctx.beginPath(); ctx.arc(0, 0, R, Math.min(a0, a1), Math.max(a0, a1));
+      if (f.win && light) { ctx.strokeStyle = WHITE; ctx.lineWidth = w + 3; ctx.stroke(); }      // on paper the lime needs a dark edge
+      ctx.strokeStyle = f.win ? LIME : WHITE; ctx.lineWidth = w; ctx.stroke();
+    }
+  }
+
+  // a hit: a ripple leaves the ring inward, and the ring itself lights up either side of the blow
+  for (const f of fx) {
+    if (f.kind !== 'hit') continue;
+    const age = (clock - f.t) / 0.5; if (age > 1) continue;
+    const e = 1 - (1 - age) * (1 - age), loud = (1 - age) * (game.state === 'idle' ? 0.4 : 1);   // quieter behind the title
+    ctx.strokeStyle = shade(ringT + (1 - ringT) * loud); ctx.lineWidth = ringW * (1 + 1.6 * loud);
+    ctx.beginPath(); ctx.arc(0, 0, R, f.ang - 0.22 - e * 0.7, f.ang + 0.22 + e * 0.7); ctx.stroke();
+    ctx.strokeStyle = shade(1 - age); ctx.lineWidth = thin * 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, R * (0.93 - age * 0.16), f.ang - 0.14 - age * 0.25, f.ang + 0.14 + age * 0.25); ctx.stroke();
+  }
+
   if (!solo && game.state !== 'idle') {        // net across the middle
-    ctx.strokeStyle = MID; ctx.lineWidth = Math.max(1.5, R * 0.007); ctx.setLineDash([R * 0.045, R * 0.045]);
+    ctx.strokeStyle = RING; ctx.lineWidth = Math.max(1, R * 0.005); ctx.setLineDash([R * 0.03, R * 0.045]);
     ctx.beginPath(); ctx.moveTo(-R * 0.93, 0); ctx.lineTo(R * 0.93, 0); ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -940,7 +1045,7 @@ function draw(dt) {
     const now = performance.now() / 1000, turn = facing();     // sharing a phone or tablet, the far one is turned to face its player
     for (let i = 0; i < 2; i++) {
       if (mid.s[i] !== game.s[i]) { mid.s[i] = game.s[i]; mid.t[i] = game.s[i] ? now : -9; }
-      const age = now - mid.t[i], pop = age < 0.5 ? 1 + 0.12 * Math.exp(-age * 9) : 1;     // a point makes it jump and brighten for a moment
+      const age = now - mid.t[i], pop = age < 0.7 ? 1 + 0.5 * Math.exp(-age * 8) * Math.cos(age * 12) : 1;     // a point lands it big, and it settles
       courtNumber(String(game.s[i]), (i === 0 ? -1 : 1) * R * 0.98, (i === 0 ? 1 : -1) * R * 0.9, R * 0.2 * pop, i === 1 && turn, WHITE);
     }
   }
@@ -988,18 +1093,10 @@ function draw(dt) {
     ctx.stroke(); ctx.restore();
   }
 
-  // hit ripple
-  for (const f of fx) {
-    if (f.kind !== 'hit') continue;
-    const age = (clock - f.t) / 0.5; if (age > 1) continue;
-    ctx.strokeStyle = shade(1 - age); ctx.lineWidth = thin * 1.5;
-    ctx.beginPath(); ctx.arc(0, 0, R * (0.93 - age * 0.16), f.ang - 0.14 - age * 0.25, f.ang + 0.14 + age * 0.25); ctx.stroke();
-  }
-
   // arcs: yours solid, the other hollow
   for (let i = 0; i < (wall ? 1 : 2); i++) {
     const a = padAng(i), k = clock - pads[i].hitT;
-    const Ra = R * (1 + (k >= 0 && k < 0.45 ? 0.018 * Math.exp(-k * 9) * Math.cos(k * 22) : 0));   // gives when struck, springs back
+    const Ra = R * (1 + (k >= 0 && k < 0.45 ? 0.03 * Math.exp(-k * 9) * Math.cos(k * 22) : 0));   // gives when struck, springs back
     ctx.fillStyle = WHITE;
     roundSector(Ra - lw / 2, Ra + lw / 2, a - pw, a + pw, lw * 0.38); ctx.fill();
     if (i === 1 && !solo) {                      // the other side's arc is an outline; in solo both are yours
@@ -1012,11 +1109,23 @@ function draw(dt) {
   // aiming a serve: a held ball shows the serve it would make right now
   if (serving) { const g = trace(served()); if (g) guide(g); }
 
-  if (game.state === 'play') ball.trail = [[ball.x, ball.y]];
-
-  // ball: a square shown at the angle it has actually turned to
-  if (serving || game.state === 'play' || (game.state === 'paused' && game.prev === 'play')) {
-    ctx.fillStyle = ACCENT;
+  // ball: a square shown at the angle it has actually turned to, with a tapering trail of its own colour behind it
+  const drawBall = alpha => {
+    const m = tail.length;
+    if (m > 1 && !serving) {                   // one flat shape, so its pieces do not darken where they overlap
+      const w = BALL * R * 0.8, pts = tail.concat([[ball.x, ball.y]]);
+      ctx.fillStyle = ACCENT; ctx.globalAlpha = 0.42 * alpha; ctx.beginPath();
+      for (let i = 0; i < m; i++) {
+        const x0 = pts[i][0] * R, y0 = pts[i][1] * R, x1 = pts[i + 1][0] * R, y1 = pts[i + 1][1] * R, d = Math.hypot(x1 - x0, y1 - y0);
+        if (d < 0.01) continue;
+        const w0 = w * i / m, w1 = w * (i + 1) / m, nx = -(y1 - y0) / d, ny = (x1 - x0) / d;
+        ctx.moveTo(x0 + nx * w0, y0 + ny * w0); ctx.lineTo(x1 + nx * w1, y1 + ny * w1);
+        ctx.lineTo(x1 - nx * w1, y1 - ny * w1); ctx.lineTo(x0 - nx * w0, y0 - ny * w0); ctx.closePath();
+        if (w0 > 0.3) { ctx.moveTo(x0 + w0, y0); ctx.arc(x0, y0, w0, TAU, 0, true); }     // rounds the corner where it bounced
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = alpha; ctx.fillStyle = ACCENT;
     ctx.save(); ctx.translate(ball.x * R, ball.y * R);
     const k = clock - ball.sqT;                // a little squish: flattened along the blow, fatter across it, then a quick wobble back
     if (!serving && k >= 0 && k < 0.4) {
@@ -1025,23 +1134,25 @@ function draw(dt) {
     }
     ctx.rotate(serving ? padAng(game.server) : ball.rot);
     roundBox(-BALL * R, -BALL * R, BALL * R * 2, BALL * R * 2, BALL_R * R);
-    ctx.restore();
-  }
+    ctx.restore(); ctx.globalAlpha = 1;
+  };
+  if (serving || game.state === 'play' || (game.state === 'paused' && game.prev === 'play')) drawBall(1);
 
   if (!appEl.hasAttribute('data-live')) {      // a menu is up: the inside of the ring is cleared for it
     ctx.globalAlpha = 0.92; ctx.fillStyle = BLACK; ctx.beginPath(); ctx.arc(0, 0, R * 0.9, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
   }
+  if (game.state === 'idle' && ball.speed > 0) drawBall(light ? 0.4 : 0.32);     // the title screen's own rally, kept faint behind the menu
   // on the court itself: only the serve prompt and passing notices; the menus say the rest
   ctx.shadowBlur = 0;
   const size = Math.max(13, R * 0.06);
-  if (game.state === 'serve' && !game.auto && Math.floor(performance.now() / 800) % 2 === 0) {   // your ball: let it go when ready
+  if (game.state === 'serve' && !game.auto) {   // your ball: a chip in the go colour, at the server's end, says so
     const how = (padIn.on ? 'Press A' : TOUCH ? 'Tap' : 'Press space') + ' to serve';
     if (twoP()) {                     // in the server's own half, and turned to face them when they sit opposite
       const far = game.server === 1, turn = far && facing();
       ctx.save(); if (turn) ctx.rotate(Math.PI);
-      label('P' + (game.server + 1) + ', ' + how.toLowerCase().replace('press a', 'press A'), 0, (far && !turn ? -1 : 1) * R * 0.5, size * 0.85, false);
+      label('P' + (game.server + 1) + ', ' + how.toLowerCase().replace('press a', 'press A'), 0, (far && !turn ? -1 : 1) * R * 0.5, size * 0.85, 'lime');
       ctx.restore();
-    } else label(how, 0, R * 0.3, size * 0.85, false);
+    } else label(how, 0, R * 0.3, size * 0.85, 'lime');
   }
   const tAge = performance.now() / 1000 - toast.t;
   if (tAge >= 0 && tAge < 1.2) label(toast.text, 0, -R * 0.56, size * 0.7, false);
@@ -1154,7 +1265,7 @@ requestAnimationFrame(frame);
 
 // A phone can go on showing an old copy of the page for a while after it changes. Whenever the title screen is up, ask
 // the server for the page as it is now and, if that is a newer build than this one, load it. The number goes up with every change.
-const BUILD = 20;
+const BUILD = 21;
 function checkBuild() {
   if (!/^https?:$/.test(location.protocol) || game.state !== 'idle') return;
   fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1168,7 +1279,7 @@ function checkBuild() {
 checkBuild();
 addEventListener('pageshow', e => { if (e.persisted) checkBuild(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
-window.__arc = { audio: () => ac ? ac.state : 'none', orb, game, ball, pads, advance, draw, hud, newGame, launch, setMode, pollPads, padIn, predict, trace, served, keys, T };
+window.__arc = { demo, tail, fx, point, stepPads, toIdle, togglePause, audio: () => ac ? ac.state : 'none', orb, game, ball, pads, advance, draw, hud, newGame, launch, setMode, pollPads, padIn, predict, trace, served, keys, T };
 })();
 </script>
 </body>
