@@ -120,7 +120,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
 .cap { margin: 0; font-size: clamp(10px, calc(var(--u) * 1.7), 11px); font-weight: 500; text-transform: uppercase; letter-spacing: .22em; text-indent: .22em; color: var(--g4); }
 /* the name is drawn in the same rounded strokes as the score, with the ball for its full stop. It is kept small: a label, not a banner */
-.word { margin: calc(var(--u) * 2.2) 0 0; display: flex; align-items: flex-end; gap: clamp(2px, calc(var(--u) * .62), 5px); height: clamp(18px, calc(var(--u) * 5), 34px); color: var(--fg); }
+.word { margin: 0; display: flex; align-items: flex-end; gap: clamp(2px, calc(var(--u) * .62), 5px); height: clamp(18px, calc(var(--u) * 5), 34px); color: var(--fg); }
 .word svg { height: 100%; width: auto; flex: none; fill: none; stroke: currentColor; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
 .word .dot { flex: none; height: 27%; aspect-ratio: 1; margin: 0 1px 2%; background: var(--ball); border-radius: 30%; transform: rotate(14deg); }
 .rule { width: clamp(72px, calc(var(--u) * 20), 150px); height: clamp(4px, calc(var(--u) * 1.1), 7px); margin-top: calc(var(--u) * 2.6); background: repeating-linear-gradient(90deg, var(--fg) 0 1px, transparent 1px 4px); opacity: .7; }
@@ -219,7 +219,6 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     <button id="pause2" class="icon pause" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6.5v11M15 6.5v11"/></svg></button>
     <div class="menu">
       <section class="screen" data-for="title" aria-label="Title">
-        <p class="cap">Circular paddle game</p>
         <h1 class="word" aria-label="ARC.RALLY"><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 84V18A18 18 0 0 1 18 0H38A18 18 0 0 1 56 18V84M0 52H56"/></svg><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 84V0H38A18 18 0 0 1 56 18V28A18 18 0 0 1 38 46H0M34 46L56 84"/></svg><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M56 20V18A18 18 0 0 0 38 0H18A18 18 0 0 0 0 18V66A18 18 0 0 0 18 84H38A18 18 0 0 0 56 66V64"/></svg><i class="dot"></i><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 84V0H38A18 18 0 0 1 56 18V28A18 18 0 0 1 38 46H0M34 46L56 84"/></svg><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 84V18A18 18 0 0 1 18 0H38A18 18 0 0 1 56 18V84M0 52H56"/></svg><svg viewBox="-7.5 -7.5 63 99" aria-hidden="true"><path d="M0 0V84H48"/></svg><svg viewBox="-7.5 -7.5 63 99" aria-hidden="true"><path d="M0 0V84H48"/></svg><svg viewBox="-7.5 -7.5 71 99" aria-hidden="true"><path d="M0 0V22A18 18 0 0 0 18 40H38A18 18 0 0 0 56 22V0M28 40V84"/></svg></h1>
         <div class="rule" aria-hidden="true"></div>
         <div class="pager" role="group" aria-label="Mode">
@@ -1153,7 +1152,7 @@ requestAnimationFrame(frame);
 
 // A phone can go on showing an old copy of the page for a while after it changes. Whenever the title screen is up, ask
 // the server for the page as it is now and, if that is a newer build than this one, load it. The number goes up with every change.
-const BUILD = 18;
+const BUILD = 19;
 function checkBuild() {
   if (!/^https?:$/.test(location.protocol) || game.state !== 'idle') return;
   fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
