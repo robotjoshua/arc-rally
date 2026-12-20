@@ -376,7 +376,7 @@ function beep(f, d, type, sweep, vol) {
   if (!soundOn) return;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    if (ac.state === 'suspended') ac.resume();
+    if (ac.state !== 'running') { ac.resume(); return; }      // still locked (see unlockAudio): skip it, or it would all play at once later
     const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
     o.type = type || 'square';
     o.frequency.setValueAtTime(f, t);
@@ -1119,11 +1119,21 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && game.state !== 'idle') keepAwake();
 });
 
-// phones keep sound locked until the screen is touched or a key is pressed; a controller button does not count
+// An iPhone plays a web page's sounds on the ringer channel, which its silent switch mutes; ask for the media channel,
+// so the game is heard whenever its own sound button is on.
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+// Phones keep sound locked until the screen is touched or a key is pressed (a controller button does not count), and lock
+// it again after a call or a trip to another app. So every touch checks, and the first one through plays a silent blip,
+// which is what some phones need before they will make any sound at all.
+let primed = false;
 function unlockAudio() {
-  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch (e) {}
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state !== 'running') { primed = false; const r = ac.resume(); if (r && r.catch) r.catch(() => {}); }
+    if (!primed) { const src = ac.createBufferSource(); src.buffer = ac.createBuffer(1, 1, 22050); src.connect(ac.destination); src.start(0); primed = true; }
+  } catch (e) {}
 }
-['pointerdown', 'touchend', 'keydown'].forEach(t => addEventListener(t, unlockAudio, { passive: true }));
+['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(t => addEventListener(t, unlockAudio, { capture: true, passive: true }));
 
 /* ---------- boot ---------- */
 paintChrome();
@@ -1142,7 +1152,7 @@ requestAnimationFrame(frame);
 
 // A phone can go on showing an old copy of the page for a while after it changes. Whenever the title screen is up, ask
 // the server for the page as it is now and, if that is a newer build than this one, load it. The number goes up with every change.
-const BUILD = 16;
+const BUILD = 17;
 function checkBuild() {
   if (!/^https?:$/.test(location.protocol) || game.state !== 'idle') return;
   fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1156,7 +1166,7 @@ function checkBuild() {
 checkBuild();
 addEventListener('pageshow', e => { if (e.persisted) checkBuild(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
-window.__arc = { orb, game, ball, pads, advance, draw, hud, newGame, launch, setMode, pollPads, padIn, predict, trace, served, keys, T };
+window.__arc = { audio: () => ac ? ac.state : 'none', orb, game, ball, pads, advance, draw, hud, newGame, launch, setMode, pollPads, padIn, predict, trace, served, keys, T };
 })();
 </script>
 </body>
