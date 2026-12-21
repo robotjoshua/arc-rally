@@ -342,7 +342,7 @@ const pads = [
   { base: HALF,  a: 0, va: 0, vel: 0, hitT: -9, dir: -1, target: null },   // bottom half, solid
   { base: -HALF, a: 0, va: 0, vel: 0, hitT: -9, dir: 1, target: null }     // top half, hollow
 ];
-const ball = { x: 0, y: 0, vx: 0, vy: 0, speed: 0, spin: 0, rot: 0, w: 0, out: false, outSide: 0, trail: [], sqT: -9, sqA: 0 };   // sqT, sqA: when and which way it was last squashed
+const ball = { x: 0, y: 0, vx: 0, vy: 0, speed: 0, spin: 0, rot: 0, w: 0, out: false, outSide: 0, outT: 0, trail: [], sqT: -9, sqA: 0 };   // sqT, sqA: when and which way it was last squashed
 const cpu = { aim: 0, err: 0, wait: 0, serveAt: 0 };
 const fx = [];
 const tail = [];                              // where the ball has just been, oldest first: [x, y, time]
@@ -691,7 +691,7 @@ function trace(q) {
     if (i % 3 === 2) pts.push(q.x, q.y);
     const r2 = q.x * q.x + q.y * q.y;
     if (r2 < 0.8 || q.x * q.vx + q.y * q.vy <= 0) continue;
-    const phi = Math.atan2(q.y, q.x), tilt = tiltOf(q.rot, phi), rc = RHIT + BALL - reachOf(tilt);
+    const phi = Math.atan2(q.y, q.x), tilt = tiltOf(q.rot, phi), rc = faceAt(phi) - reachOf(tilt);
     if (r2 < rc * rc) continue;
     if (!through || !solid(phi)) return end(phi);
     if (++bounces > 5) return null;
@@ -765,6 +765,143 @@ function bounceOff(q, phi, corner, rc) {       // a mirror bounce off something 
   q.x = nx * (rc - 0.002); q.y = ny * (rc - 0.002);
 }
 
+/* ---------- the solid things on the ring: the arcs, the posts and the wall ----------
+   Each is a piece of ring with rounded corners, and the ball meets it as the shape it is drawn: its inner face,
+   its ends and its corners. The ball is a square with rounded corners. Both are taken as a thin core with a
+   round skin, so they touch when the cores come within the two skins of each other. */
+const PAD_RAD = PT * 0.38 * 0.85, POST_IN = 0.95, POST_OUT = 1.05, POST_RAD = 0.023;
+const padShape = [0, 1].map(i => ({ pad: i, c: 0, w: PW, r0: 1 - PT / 2, r1: 1 + PT / 2, rad: PAD_RAD }));
+const postShape = [0, Math.PI].map(c => ({ pad: -1, c, w: POST, r0: POST_IN, r1: POST_OUT, rad: POST_RAD }));
+const wallShape = { pad: -1, c: -HALF, w: HALF + POST, r0: 1 - PT / 2, r1: 1 + PT / 2, rad: PAD_RAD };
+const RING_SET = [padShape[0], padShape[1], postShape[0], postShape[1]], WALL_SET = [padShape[0], wallShape];
+const faceAt = phi => game.mode !== 3 && Math.abs(Math.sin(phi)) < Math.sin(POST) ? POST_IN : 1 - PT / 2;   // how far out the ring's inner face is: a post stands a little further in than an arc
+const SQ = (() => {                            // points round the ball's core, corners included
+  const a = BALL - BALL_R, o = [];
+  for (let k = 0; k < 4; k++) for (let j = 0; j < 4; j++) {
+    const t = -a + j * a / 2, p = [[t, -a], [a, t], [-t, a], [-a, -t]][k];
+    o.push(p[0], p[1]);
+  }
+  return o;
+})();
+const hit = { nx: 0, ny: 0, pen: 0, face: 0, px: 0, py: 0 };
+// Does ball q touch shape s, with the shape centred at angle c? If so: which way the shape pushes it (nx, ny), how deep
+// it has sunk in (pen), the point of its core that touched (px, py) and what it touched: 0 the inner face, 1 an inner
+// corner, 2 the outer face, 3 an outer corner, 4 an end.
+function touch(q, s, c) {
+  const i0 = s.r0 + s.rad, i1 = s.r1 - s.rad, wi = s.w - s.rad / s.r0, cr = Math.cos(q.rot), sr = Math.sin(q.rot);
+  let bd = Infinity;
+  for (let k = 0; k < 32; k += 2) {
+    const px = q.x + SQ[k] * cr - SQ[k + 1] * sr, py = q.y + SQ[k] * sr + SQ[k + 1] * cr;
+    const rho = Math.hypot(px, py), ang = Math.atan2(py, px), th = wrap(ang - c), ath = Math.abs(th);
+    let d, nx, ny, f;
+    if (ath <= wi) {
+      const ux = px / rho, uy = py / rho;
+      if (rho < i0) { d = i0 - rho; nx = -ux; ny = -uy; f = 0; }
+      else if (rho > i1) { d = rho - i1; nx = ux; ny = uy; f = 2; }
+      else {                                   // sunk right into the core: out by the nearest way
+        const di = rho - i0, dout = i1 - rho, de = (wi - ath) * rho, sg = th < 0 ? -1 : 1;
+        if (de < di && de < dout) { d = -de; nx = -uy * sg; ny = ux * sg; f = 4; }
+        else if (di < dout) { d = -di; nx = -ux; ny = -uy; f = 0; }
+        else { d = -dout; nx = ux; ny = uy; f = 2; }
+      }
+    } else {                                   // off the end: the nearest point is on the end itself, or one of its corners
+      const sg = th < 0 ? -1 : 1, ea = c + sg * wi, along = clamp(rho * Math.cos(ath - wi), i0, i1);
+      const qx = Math.cos(ea) * along, qy = Math.sin(ea) * along;
+      d = Math.hypot(px - qx, py - qy);
+      if (d > 1e-9) { nx = (px - qx) / d; ny = (py - qy) / d; } else { nx = -Math.sin(ea) * sg; ny = Math.cos(ea) * sg; }
+      f = along === i0 ? 1 : along === i1 ? 3 : 4;
+    }
+    if (d < bd) { bd = d; hit.nx = nx; hit.ny = ny; hit.face = f; hit.px = px; hit.py = py; }
+  }
+  hit.pen = s.rad + BALL_R - bd;
+  return hit.pen > 0 ? hit : null;
+}
+// Which way an arc sends the ball back: where along the arc it landed aims it, and a sliding arc drags it along.
+function aimBack(p, d, pw, phi, kick) {
+  let delta = clamp(d / pw, -1, 1) * MAX_DEFLECT + clamp(p.va * 0.11, -0.22, 0.22) + kick;
+  if (run()) {                                 // a run never gets a clean return, and it gets wilder
+    const wild = Math.min(0.45, 0.12 + 0.008 * game.rally);       // starts nearly true, loosens as the run grows
+    delta += rand(-wild, wild);
+  }
+  delta = clamp(delta, (p.a - HALF + SAFE) / 2, (p.a + HALF - SAFE) / 2);   // always lands in the far half
+  return phi + Math.PI - delta;
+}
+function returned(b, side, phi) {              // an arc got it back: the rally goes on, a little faster
+  const solo = run();
+  b.speed = solo ? Math.min(MAXS_SOLO, b.speed * GAIN_SOLO) : Math.min(MAXS, b.speed * GAIN);
+  b.out = false; pads[side].hitT = clock; game.rally++;
+  b.trail.push([b.x, b.y]); fx.push({ kind: 'hit', ang: phi, t: clock });
+  const note = SCALE[Math.round(clamp((b.speed - BASE) / ((solo ? MAXS_SOLO : MAXS) - BASE), 0, 1) * 7)];
+  beep((side === 0 ? 330 : 247.5) * Math.pow(2, note / 12), 0.17, 'triangle', 0, 0.13);   // each end has its own note, a fourth apart
+  if (side === 0) {
+    cpu.aim = rand(-0.7, 0.7);
+    cpu.err = rand(-1, 1) * (T.errBase + T.errGain * (b.speed - BASE) / (MAXS - BASE));
+    cpu.wait = T.react;
+  }
+}
+// The ball has touched shape s, which was centred at angle c at that moment (t says where, and how deep). Returns 0 if
+// the two were already parting, 1 for a bounce off an inner face, 2 for an end or a corner.
+function strike(b, s, t, c, back) {
+  const p = s.pad >= 0 ? pads[s.pad] : null, va = p ? p.va : 0, half = run() ? 0.5 : 1;
+  const r = Math.hypot(b.x, b.y), rx = b.x / r, ry = b.y / r, phi = Math.atan2(b.y, b.x), nx = t.nx, ny = t.ny;
+  if ((b.vx + ry * va) * nx + (b.vy - rx * va) * ny >= 0) return 0;   // an arc slides round the ring at va; the two are parting
+  const outward = b.vx * rx + b.vy * ry > 0;   // it was on its way out
+  // A corner of the ball that lands off-centre throws the bounce sideways and sets the square turning; a flat side
+  // or a corner dead on does neither. Turning it already has also drags the bounce a little.
+  const corner = -Math.sin(4 * tiltOf(b.rot, phi));
+  const kick = -(KICK * corner + 0.012 * b.w) * half;               // in a run, corners throw it half as far
+  if (t.face === 0 && outward) {               // square onto an inner face
+    if (p) {                                   // an arc: it aims the return
+      const out = aimBack(p, wrap(phi - c), s.w, phi, kick);
+      returned(b, s.pad, phi);
+      b.vx = Math.cos(out) * b.speed; b.vy = Math.sin(out) * b.speed;
+      b.w = clamp(-0.35 * b.w + SPIN_KICK * corner + va * 3.1, -W_MAX, W_MAX);   // a sliding arc sets it turning
+      b.spin = clamp(b.w * BEND, -SPIN_MAX, SPIN_MAX) * half;                    // and in a run its path bends half as much
+      b.x = rx * (r - t.pen - 0.002); b.y = ry * (r - t.pen - 0.002);
+    } else {                                   // a post or the wall: a mirror bounce
+      bounceOff(b, phi, corner, r - t.pen);
+      b.trail.push([b.x, b.y]); fx.push({ kind: 'hit', ang: phi, t: clock });
+      SND.knock();
+    }
+    b.sqT = clock; b.sqA = phi;                // it squashes against whatever it struck
+    if (Math.abs(corner) > 0.5) SND.tick();
+    return 1;
+  }
+  // An end or a corner: a true bounce off the surface where it touched. A sliding arc knocks the ball along with
+  // it, though never harder than a firm push.
+  const ua = clamp(va, -1.5, 1.5), vn = (b.vx + ry * ua) * nx + (b.vy - rx * ua) * ny;
+  let vx = b.vx, vy = b.vy;
+  if (vn < 0) { vx -= 2 * vn * nx; vy -= 2 * vn * ny; }
+  let out = Math.hypot(vx, vy) > 1e-6 ? Math.atan2(vy, vx) : Math.atan2(ny, nx);
+  if (p && t.face === 1 && outward) {
+    // An arc's rounded inner corner. Where the corner still faces the court the arc aims the return as it does at
+    // its very tip, thrown wider the further round the corner the ball caught it; as the corner turns to face
+    // along the ring that shades into the true bounce, and the ball is only clipped on its way out.
+    const lean = Math.acos(clamp(-(nx * rx + ny * ry), -1, 1)), sg = wrap(phi - c) < 0 ? -1 : 1;
+    const tip = phi + Math.PI - aimBack(p, sg * s.w, s.w, phi, kick);          // how far off straight back the tip sends it
+    const wide = phi + Math.PI - (tip + (sg * 1.25 - tip) * clamp(lean / 1.05, 0, 1));
+    out = wide + clamp((lean - 1.05) / (HALF - 1.05), 0, 1) * wrap(out - wide);
+  }
+  const saved = p && outward && Math.cos(out - phi) < 0;   // an arc turned it back toward the court: that counts as a return
+  const fresh = saved || clock - b.sqT > 0.1;              // a ball being pushed along is not struck afresh every step
+  if (saved) returned(b, s.pad, phi);
+  b.vx = Math.cos(out) * b.speed; b.vy = Math.sin(out) * b.speed;
+  if (fresh) {                                 // struck off its centre, it turns
+    const lever = clamp(((t.px - nx * BALL_R - b.x) * ny - (t.py - ny * BALL_R - b.y) * nx) / BALL, -1, 1);
+    b.w = clamp(-0.35 * b.w + SPIN_KICK * lever + (saved ? va * 3.1 : 0), -W_MAX, W_MAX);
+    b.spin = clamp(b.w * BEND, -SPIN_MAX, SPIN_MAX) * half;
+    b.sqT = clock; b.sqA = Math.atan2(ny, nx);
+    if (!saved) SND.knock(196);
+    if (Math.abs(lever) > 0.5) SND.tick();
+  }
+  b.x += nx * (t.pen + 0.002); b.y += ny * (t.pen + 0.002);
+  if (back && wrap(phi - c) * back > 0) {      // the arc had further to slide this step: the ball it is pushing goes with it
+    const cb = Math.cos(back), sb = Math.sin(back), x = b.x * cb - b.y * sb;
+    b.y = b.x * sb + b.y * cb; b.x = x;
+  }
+  return 2;
+}
+
 /* ---------- simulation ---------- */
 function keyDir(i) {
   let right, left;                             // + is toward the right of the screen
@@ -835,57 +972,41 @@ function stepPads(h) {
 function stepBall(h) {
   const b = ball, solo = run();
   fly(b, h);
-  const r = Math.hypot(b.x, b.y);
-  if (b.out) {
-    if (r > 1.22) { if (game.state === 'idle') { b.speed = 0; tail.length = 0; demo.wait = 0.7; } else if (solo) endRun(); else point(1 - b.outSide); }
-    return;
+  let r = Math.hypot(b.x, b.y);
+  if (b.out) {                                 // past the ring: gone once it is clear of it (or, pushed along by an arc's end, soon after)
+    b.outT += h;
+    if (r > 1.22 || b.outT > 1.5) { if (game.state === 'idle') { b.speed = 0; tail.length = 0; demo.wait = 0.7; } else if (solo) endRun(); else point(1 - b.outSide); return; }
   }
   if (orbSolid() && hitOrb(b)) { orb.hitT = clock; b.sqT = clock; b.sqA = Math.atan2(b.y, b.x); SND.knock(220); if (Math.abs(b.w) > 3) SND.tick(); return; }
-  if (b.x * b.vx + b.y * b.vy <= 0) return;
+  if (r < 0.84) { b.out = false; return; }     // nowhere near the ring
 
-  const phi = Math.atan2(b.y, b.x), nx = Math.cos(phi), ny = Math.sin(phi);
-  const tilt = tiltOf(b.rot, phi), rc = RHIT + BALL - reachOf(tilt);   // a corner touches sooner than a flat side
-  if (r < rc) return;
-  // A corner that lands off-centre throws the bounce sideways and sets the square turning; a flat side or a
-  // corner dead on does neither. Turning it already has also drags the bounce a little.
-  const corner = -Math.sin(4 * tilt);
-  const mark = () => {
-    b.trail.push([b.x, b.y]); fx.push({ kind: 'hit', ang: phi, t: clock });
-    b.sqT = clock; b.sqA = phi;                // it squashes against whatever it struck
-    if (Math.abs(corner) > 0.5) SND.tick();
-  };
-  if (solid(phi)) { bounceOff(b, phi, corner, rc); mark(); SND.knock(); return; }
-
-  const kick = -(KICK * corner + 0.012 * b.w) * (solo ? 0.5 : 1);   // in a run, corners throw it half as far
-  const land = drag => {                       // drag: how fast the arc is sliding past
-    b.w = clamp(-0.35 * b.w + SPIN_KICK * corner + drag * 3.1, -W_MAX, W_MAX);
-    b.spin = clamp(b.w * BEND, -SPIN_MAX, SPIN_MAX) * (solo ? 0.5 : 1);   // and its path bends half as much
-    b.x = nx * (rc - 0.002); b.y = ny * (rc - 0.002);
-    mark();
-  };
-  const side = ny > 0 ? 0 : 1, d = wrap(phi - padAng(side));
-  const p = pads[side], pw = arcW();
-  if (Math.abs(d) <= pw + 0.03) {
-    let delta = clamp(d / pw, -1, 1) * MAX_DEFLECT + clamp(p.va * 0.11, -0.22, 0.22) + kick;
-    if (solo) {                                                       // a run never gets a clean return, and it gets wilder
-      const wild = Math.min(0.45, 0.12 + 0.008 * game.rally);       // starts nearly true, loosens as the run grows
-      delta += rand(-wild, wild);
+  // The arcs, the posts and the wall, each as the shape it is drawn. An arc that slid a long way this step is
+  // tried at the places it passed through, so its end cannot jump over the ball.
+  let phi = Math.atan2(b.y, b.x), hits = 0;
+  for (const s of (game.mode === 3 ? WALL_SET : RING_SET)) {
+    const p = s.pad >= 0 ? pads[s.pad] : null;
+    if (p) { s.c = padAng(s.pad); s.w = arcW(); }
+    const da = p ? p.va * h : 0;
+    if (Math.abs(wrap(phi - s.c)) > s.w + 0.16 + Math.abs(da)) continue;
+    const n = clamp(Math.ceil(Math.abs(da) / 0.012), 1, 8);
+    for (let j = 1; j <= n; j++) {
+      const back = da * (1 - j / n), t = touch(b, s, s.c - back);
+      if (!t) continue;
+      const k = strike(b, s, t, s.c - back, back);
+      if (k) { hits |= p ? k : 4; phi = Math.atan2(b.y, b.x); }
+      break;
     }
-    delta = clamp(delta, (p.a - HALF + SAFE) / 2, (p.a + HALF - SAFE) / 2);   // always lands in the far half
-    const out = phi + Math.PI - delta;
-    b.speed = solo ? Math.min(MAXS_SOLO, b.speed * GAIN_SOLO) : Math.min(MAXS, b.speed * GAIN);
-    b.vx = Math.cos(out) * b.speed; b.vy = Math.sin(out) * b.speed;
-    land(p.va); p.hitT = clock;
-    game.rally++;
-    const note = SCALE[Math.round(clamp((b.speed - BASE) / ((solo ? MAXS_SOLO : MAXS) - BASE), 0, 1) * 7)];
-    beep((side === 0 ? 330 : 247.5) * Math.pow(2, note / 12), 0.17, 'triangle', 0, 0.13);   // each end has its own note, a fourth apart
-    if (side === 0) {
-      cpu.aim = rand(-0.7, 0.7);
-      cpu.err = rand(-1, 1) * (T.errBase + T.errGain * (b.speed - BASE) / (MAXS - BASE));
-      cpu.wait = T.react;
-    }
-  } else {
-    b.out = true; b.outSide = side;
+  }
+  r = Math.hypot(b.x, b.y);
+  if ((hits & 6) === 6) {                      // caught between an arc's end and a post: it squirts out the nearer way
+    const way = r < 0.96 ? -1 : 1;
+    b.vx = way * b.x / r * b.speed; b.vy = way * b.y / r * b.speed;
+  }
+  const vr = (b.x * b.vx + b.y * b.vy) / r;
+  if (b.out) { if (vr < 0 && r < faceAt(phi) - BALL * 1.5) b.out = false; return; }   // knocked back into the court
+  if (hits || vr <= 0) return;
+  if (r >= faceAt(phi) - reachOf(tiltOf(b.rot, phi))) {   // it reached the ring and nothing was there
+    b.out = true; b.outSide = b.y > 0 ? 0 : 1; b.outT = 0;
   }
 }
 function advance(dt) {
@@ -1265,7 +1386,7 @@ requestAnimationFrame(frame);
 
 // A phone can go on showing an old copy of the page for a while after it changes. Whenever the title screen is up, ask
 // the server for the page as it is now and, if that is a newer build than this one, load it. The number goes up with every change.
-const BUILD = 21;
+const BUILD = 22;
 function checkBuild() {
   if (!/^https?:$/.test(location.protocol) || game.state !== 'idle') return;
   fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
@@ -1279,7 +1400,7 @@ function checkBuild() {
 checkBuild();
 addEventListener('pageshow', e => { if (e.persisted) checkBuild(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
-window.__arc = { demo, tail, fx, point, stepPads, toIdle, togglePause, audio: () => ac ? ac.state : 'none', orb, game, ball, pads, advance, draw, hud, newGame, launch, setMode, pollPads, padIn, predict, trace, served, keys, T };
+window.__arc = { touch, strike, stepBall, padShape, postShape, wallShape, demo, tail, fx, point, stepPads, toIdle, togglePause, audio: () => ac ? ac.state : 'none', orb, game, ball, pads, advance, draw, hud, newGame, launch, setMode, pollPads, padIn, predict, trace, served, keys, T };
 })();
 </script>
 </body>
